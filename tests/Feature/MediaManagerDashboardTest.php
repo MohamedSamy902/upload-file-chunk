@@ -20,6 +20,7 @@ class MediaManagerDashboardTest extends TestCase
         
         // Ensure the database is enabled for these tests
         $app['config']->set('file-upload.database.enabled', true);
+        $app['config']->set('file-upload.ui.allow_anonymous_management', true);
         $app['config']->set('database.default', 'testing');
         $app['config']->set('database.connections.testing', [
             'driver'   => 'sqlite',
@@ -184,7 +185,7 @@ class MediaManagerDashboardTest extends TestCase
         $file2 = FileUpload::create(['name' => 'f2', 'path' => 'f2.jpg', 'original_name' => 'f2', 'disk' => 'public', 'mime_type' => 'image/jpeg', 'type' => 'image', 'size' => 100]);
 
         $response = $this->postJson(route('advanced-file-upload.media.bulk-destroy'), [
-            'ids' => [$file1->id, $file2->id]
+            'ids' => [base64_encode($file1->path), base64_encode($file2->path)]
         ]);
 
         $response->assertStatus(200);
@@ -194,24 +195,25 @@ class MediaManagerDashboardTest extends TestCase
 
     public function test_api_bulk_force_destroy_removes_physical_files_and_db_records()
     {
+        Config::set('file-upload.thumbnails.sizes.small', ['width' => 100, 'height' => 100]);
         Storage::disk('public')->put('f1.jpg', 'fake content');
         $file1 = FileUpload::create([
             'name' => 'f1', 'path' => 'f1.jpg', 'original_name' => 'f1', 'disk' => 'public', 'mime_type' => 'image/jpeg', 'type' => 'image', 'size' => 100,
-            'metadata' => ['thumbnails' => ['small' => '/storage/f1_small.jpg']]
+            'metadata' => ['thumbnails' => ['small' => '/storage/thumb_small_f1']]
         ]);
-        Storage::disk('public')->put('f1_small.jpg', 'fake thumb');
+        Storage::disk('public')->put('thumb_small_f1', 'fake thumb');
 
         $this->assertTrue(Storage::disk('public')->exists('f1.jpg'));
-        $this->assertTrue(Storage::disk('public')->exists('f1_small.jpg'));
+        $this->assertTrue(Storage::disk('public')->exists('thumb_small_f1'));
 
         $response = $this->postJson(route('advanced-file-upload.media.bulk-force-destroy'), [
-            'ids' => [$file1->id]
+            'ids' => [base64_encode($file1->path)]
         ]);
 
         $response->assertStatus(200);
         $this->assertDatabaseMissing('file_uploads', ['id' => $file1->id]);
         $this->assertFalse(Storage::disk('public')->exists('f1.jpg'));
-        $this->assertFalse(Storage::disk('public')->exists('f1_small.jpg'));
+        $this->assertFalse(Storage::disk('public')->exists('thumb_small_f1'));
     }
 
     public function test_api_scan_detects_orphaned_database_records()

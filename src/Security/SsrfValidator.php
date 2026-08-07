@@ -53,7 +53,7 @@ final class SsrfValidator implements SsrfValidatorContract
     ];
 
     #[\Override]
-    public function validate(string $url): void
+    public function validate(string $url): string
     {
         $parsed = parse_url($url);
 
@@ -90,12 +90,12 @@ final class SsrfValidator implements SsrfValidatorContract
         // 3. Resolve hostname — block if it already looks like a raw IP
         if (filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) {
             $this->assertNotPrivateIpV4($host, $url);
-            return;
+            return $host;
         }
 
         if (filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6)) {
             $this->assertNotPrivateIpV6($host, $url);
-            return;
+            return $host;
         }
 
         // DNS resolution
@@ -110,7 +110,14 @@ final class SsrfValidator implements SsrfValidatorContract
         $this->assertNotPrivateIpV4($resolved, $url);
 
         // Also check AAAA records for IPv6
-        $records = @dns_get_record($host, DNS_AAAA);
+        $records = [];
+        try {
+            $result = dns_get_record($host, DNS_AAAA);
+            $records = $result ?: [];
+        } catch (\ErrorException $e) {
+            \Illuminate\Support\Facades\Log::debug("DNS AAAA lookup failed for host [{$host}]: " . $e->getMessage());
+        }
+        
         if (is_array($records)) {
             foreach ($records as $record) {
                 if (!empty($record['ipv6'])) {
@@ -118,6 +125,8 @@ final class SsrfValidator implements SsrfValidatorContract
                 }
             }
         }
+        
+        return $resolved;
     }
 
     // -------------------------------------------------------------------------

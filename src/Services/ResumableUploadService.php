@@ -95,30 +95,40 @@ final class ResumableUploadService
      */
     public function uploadChunk(string $sessionId, int $chunkIndex, UploadedFile $chunk): array
     {
-        $session = $this->findActiveSession($sessionId);
+        $lock = \Illuminate\Support\Facades\Cache::lock("upload_session_{$sessionId}", 10);
+        
+        try {
+            $lock->block(5);
+            
+            $session = $this->findActiveSession($sessionId, false);
 
-        if ($chunkIndex < 0 || $chunkIndex >= $session->total_chunks) {
-            throw new RuntimeException(
-                "Chunk index [{$chunkIndex}] is out of range for session [{$sessionId}] "
-                . "which expects {$session->total_chunks} chunks."
-            );
+            if ($chunkIndex < 0 || $chunkIndex >= $session->total_chunks) {
+                throw new RuntimeException(
+                    "Chunk index [{$chunkIndex}] is out of range for session [{$sessionId}] "
+                    . "which expects {$session->total_chunks} chunks."
+                );
+            }
+
+            $chunks = $session->received_chunks ?? [];
+
+            if (!empty($chunks[$chunkIndex])) {
+                // Chunk already stored — return current state without re-writing
+                Log::info("Chunk [{$chunkIndex}] for session [{$sessionId}] already received, skipping.");
+            } else {
+                $this->writeChunkToDisk($sessionId, $chunkIndex, $chunk);
+                $session->markChunkReceived($chunkIndex);
+            }
+
+            return [
+                'received' => count(array_filter($session->received_chunks, fn ($v) => $v === true)),
+                'total'    => $session->total_chunks,
+                'missing'  => $session->missingChunks(),
+            ];
+        } catch (\Illuminate\Contracts\Cache\LockTimeoutException $e) {
+             throw new RuntimeException("Could not acquire lock for chunk assembly. Please retry.");
+        } finally {
+            $lock?->release();
         }
-
-        $chunks = $session->received_chunks ?? [];
-
-        if (!empty($chunks[$chunkIndex])) {
-            // Chunk already stored — return current state without re-writing
-            Log::info("Chunk [{$chunkIndex}] for session [{$sessionId}] already received, skipping.");
-        } else {
-            $this->writeChunkToDisk($sessionId, $chunkIndex, $chunk);
-            $session->markChunkReceived($chunkIndex);
-        }
-
-        return [
-            'received' => count(array_filter($session->received_chunks, fn ($v) => $v === true)),
-            'total'    => $session->total_chunks,
-            'missing'  => $session->missingChunks(),
-        ];
     }
 
     /**
@@ -194,8 +204,8 @@ final class ResumableUploadService
         } finally {
             $this->cleanupChunkDir($sessionId);
 
-            if ($assembledPath !== null && file_exists($assembledPath)) {
-                @unlink($assembledPath);
+            if ($assembledPath !== null && is_file($assembledPath)) {
+                unlink($assembledPath);
             }
         }
     }
@@ -256,9 +266,7 @@ final class ResumableUploadService
                     throw new RuntimeException("Failed to open chunk [{$i}] for reading.");
                 }
 
-                while (!feof($chunkHandle)) {
-                    fwrite($outputHandle, fread($chunkHandle, 8192));
-                }
+                stream_copy_to_stream($chunkHandle, $outputHandle);
 
                 fclose($chunkHandle);
             }
@@ -314,10 +322,14 @@ final class ResumableUploadService
         $files = glob($dir . '/*') ?: [];
 
         foreach ($files as $file) {
-            @unlink($file);
+            if (is_file($file)) {
+                unlink($file);
+            }
         }
 
-        @rmdir($dir);
+        if (is_dir($dir)) {
+            rmdir($dir);
+        }
     }
 
     /**
@@ -350,12 +362,22 @@ final class ResumableUploadService
      * @return UploadSession
      * @throws RuntimeException When the session is not found, expired, or already complete
      */
-    private function findActiveSession(string $sessionId): UploadSession
+    private function findActiveSession(string $sessionId, bool $lock = false): UploadSession
     {
-        $session = UploadSession::where('session_id', $sessionId)->first();
+        $query = UploadSession::where('session_id', $sessionId);
+        
+        if ($lock) {
+            $query->lockForUpdate();
+        }
+
+        $session = $query->first();
 
         if ($session === null) {
             throw new RuntimeException("Upload session [{$sessionId}] was not found.");
+        }
+
+        if ($session->user_id !== null && (string) $session->user_id !== (string) auth()->id()) {
+            throw new RuntimeException("Unauthorized access to upload session [{$sessionId}].");
         }
 
         if (!$session->isValid()) {

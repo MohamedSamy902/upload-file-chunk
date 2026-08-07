@@ -21,9 +21,9 @@ Route::prefix($prefix)
         Route::post('/media/bulk-destroy',       [MediaManagerController::class, 'bulkDestroy'])->name('media.bulk-destroy');
         Route::post('/media/bulk-force-destroy', [MediaManagerController::class, 'bulkForceDestroy'])->name('media.bulk-force-destroy');
 
-        Route::delete('/media/{id}',           [MediaManagerController::class, 'destroy'])->name('media.destroy');
-        Route::delete('/media/{id}/force',     [MediaManagerController::class, 'forceDestroy'])->name('media.force-destroy');
-        Route::post('/media/{id}/restore',     [MediaManagerController::class, 'restore'])->name('media.restore');
-        Route::post('/media/{id}/mark-used',   [MediaManagerController::class, 'markUsed'])->name('media.mark-used');
+        Route::delete('/media/{encodedPath}',           [MediaManagerController::class, 'destroy'])->name('media.destroy');
+        Route::delete('/media/{encodedPath}/force',     [MediaManagerController::class, 'forceDestroy'])->name('media.force-destroy');
+        Route::post('/media/{encodedPath}/restore',     [MediaManagerController::class, 'restore'])->name('media.restore');
+        Route::post('/media/{encodedPath}/mark-used',   [MediaManagerController::class, 'markUsed'])->name('media.mark-used');
         Route::post('/scan',                   [MediaManagerController::class, 'scan'])->name('scan');
     });

@@ -94,10 +94,7 @@ class UploadSession extends Model
      */
     public function markChunkReceived(int $chunkIndex): void
     {
-        $chunks              = $this->received_chunks ?? [];
-        $chunks[$chunkIndex] = true;
-        $this->received_chunks = $chunks;
-        $this->save();
+        $this->update(["received_chunks->{$chunkIndex}" => true]);
     }
 
     /**

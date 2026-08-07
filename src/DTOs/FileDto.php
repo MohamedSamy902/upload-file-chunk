@@ -1,0 +1,80 @@
+<?php
+
+declare(strict_types=1);
+
+namespace MohamedSamy902\AdvancedFileUpload\DTOs;
+
+use Illuminate\Contracts\Support\Arrayable;
+use Illuminate\Contracts\Support\Jsonable;
+
+class FileDto implements Arrayable, Jsonable
+{
+    public function __construct(
+        public string $path,
+        public string $name,
+        public string $mimeType,
+        public int $size,
+        public string $lastModified,
+        public bool $isUsed = true,
+        public ?string $url = null,
+        public ?string $disk = null,
+        public ?string $encoded_path = null,
+        public bool $disk_exists = true
+    ) {
+        $this->encoded_path = base64_encode($path);
+    }
+
+    public function trashed(): bool
+    {
+        return str_contains($this->path, '.trash/');
+    }
+
+    public function getHumanSizeAttribute(): string
+    {
+        $bytes = $this->size;
+        $units = ['B', 'KB', 'MB', 'GB', 'TB'];
+        $i = 0;
+        while ($bytes >= 1024 && $i < 4) {
+            $bytes /= 1024;
+            $i++;
+        }
+        return round($bytes, 2) . ' ' . $units[$i];
+    }
+
+    public function __get($name)
+    {
+        if ($name === 'human_size') {
+            return $this->getHumanSizeAttribute();
+        }
+        if ($name === 'type') {
+            if (str_starts_with((string)$this->mimeType, 'image/')) return 'image';
+            if (str_starts_with((string)$this->mimeType, 'video/')) return 'video';
+            if (str_starts_with((string)$this->mimeType, 'audio/')) return 'audio';
+            if (str_contains((string)$this->mimeType, 'pdf') || str_contains((string)$this->mimeType, 'word')) return 'document';
+            return 'other';
+        }
+        if ($name === 'original_name') {
+            return $this->name;
+        }
+        return null;
+    }
+
+    public function toArray(): array
+    {
+        return [
+            'path' => $this->path,
+            'name' => $this->name,
+            'mime_type' => $this->mimeType,
+            'size' => $this->size,
+            'last_modified' => $this->lastModified,
+            'is_used' => $this->isUsed,
+            'url' => $this->url,
+            'disk' => $this->disk,
+        ];
+    }
+
+    public function toJson($options = 0): string
+    {
+        return json_encode($this->toArray(), $options);
+    }
+}

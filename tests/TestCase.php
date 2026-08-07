@@ -79,7 +79,7 @@ abstract class TestCase extends BaseTestCase
     protected function noopSsrf(): SsrfValidatorContract
     {
         return new class implements SsrfValidatorContract {
-            public function validate(string $url): void {}
+            public function validate(string $url): string { return '127.0.0.1'; }
         };
     }
 }

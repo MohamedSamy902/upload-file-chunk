@@ -37,7 +37,9 @@ trait HasUploads
      */
     public function getMediaUrl(string $type = 'image', string $size = 'original'): ?string
     {
-        $upload = $this->uploads()->where('type', $type)->latest()->first();
+        $upload = $this->relationLoaded('uploads')
+            ? $this->uploads->where('type', $type)->sortByDesc('id')->first()
+            : $this->uploads()->where('type', $type)->latest()->first();
 
         if (!$upload) {
             return null;

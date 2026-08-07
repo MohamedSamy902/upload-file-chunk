@@ -444,8 +444,12 @@ class FileUploadService implements FileUploadContract
 
         $path = $file->getRealPath();
 
-        if ($path !== false && file_exists($path)) {
-            @unlink($path);
+        if ($path !== false && is_file($path)) {
+            try {
+                unlink($path);
+            } catch (\Throwable $e) {
+                Log::warning("Failed to delete temp file [{$path}]: " . $e->getMessage());
+            }
         }
     }
 }

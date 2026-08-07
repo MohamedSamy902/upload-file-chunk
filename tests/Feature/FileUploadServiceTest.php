@@ -283,19 +283,17 @@ class FileUploadServiceTest extends TestCase
         $this->urlService->upload([], ['url' => 'https://cdn.example.com/missing.jpg']);
     }
 
-    public function test_url_upload_retries_on_429(): void
+    public function test_url_upload_fails_fast_on_429(): void
     {
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('Rate limit exceeded (HTTP 429) when accessing [https://cdn.example.com/rate-limited.jpg].');
+
         Http::fake([
-            'https://cdn.example.com/rate-limited.jpg' => Http::sequence()
-                ->push('', 429)
-                ->push('', 429)
-                ->push(str_repeat('a', 512), 200, ['Content-Type' => 'image/jpeg']),
+            'https://cdn.example.com/rate-limited.jpg' => Http::response('', 429),
         ]);
 
         // uses urlService
-        $result  = $this->urlService->upload([], $this->urlTestOptions(['url' => 'https://cdn.example.com/rate-limited.jpg']));
-
-        $this->assertTrue($result->status);
+        $this->urlService->upload([], $this->urlTestOptions(['url' => 'https://cdn.example.com/rate-limited.jpg']));
     }
 
     public function test_url_upload_fails_when_exceeds_max_size(): void

@@ -84,22 +84,18 @@ class FileUpload extends Model
             return false;
         }
 
-        try {
-            if (!class_exists($this->model_type)) {
-                return false;
-            }
-
-            $modelClass = $this->model_type;
-            $query = (new $modelClass)->newQuery();
-
-            if (method_exists($modelClass, 'withTrashed')) {
-                $query->withTrashed();
-            }
-
-            return $query->where((new $modelClass)->getKeyName(), $this->model_id)->exists();
-        } catch (\Throwable $e) {
+        if (!class_exists($this->model_type)) {
             return false;
         }
+
+        $modelClass = $this->model_type;
+        $query = (new $modelClass)->newQuery();
+
+        if (method_exists($modelClass, 'withTrashed')) {
+            $query->withTrashed();
+        }
+
+        return $query->where((new $modelClass)->getKeyName(), $this->model_id)->exists();
     }
 
     /**
@@ -124,19 +120,7 @@ class FileUpload extends Model
      */
     public function getHumanSizeAttribute(): string
     {
-        $bytes = (int) $this->size;
-
-        if ($bytes < 1024) {
-            return "{$bytes} B";
-        }
-        if ($bytes < 1048576) {
-            return round($bytes / 1024, 1) . ' KB';
-        }
-        if ($bytes < 1073741824) {
-            return round($bytes / 1048576, 1) . ' MB';
-        }
-
-        return round($bytes / 1073741824, 2) . ' GB';
+        return \Illuminate\Support\Number::fileSize((int) $this->size);
     }
 
     /**

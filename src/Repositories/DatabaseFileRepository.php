@@ -1,0 +1,174 @@
+<?php
+
+declare(strict_types=1);
+
+namespace MohamedSamy902\AdvancedFileUpload\Repositories;
+
+use Illuminate\Pagination\LengthAwarePaginator;
+use MohamedSamy902\AdvancedFileUpload\Contracts\FileRepositoryInterface;
+use MohamedSamy902\AdvancedFileUpload\Models\FileUpload;
+use MohamedSamy902\AdvancedFileUpload\DTOs\FileDto;
+
+class DatabaseFileRepository implements FileRepositoryInterface
+{
+    public function paginate(int $perPage = 20): LengthAwarePaginator
+    {
+        return $this->getFilteredFiles([], $perPage);
+    }
+
+    public function getFilteredFiles(array $filters = [], int $perPage = 20): LengthAwarePaginator
+    {
+        $query = FileUpload::query();
+
+        if (!empty($filters['search'])) {
+            $query->where('original_name', 'like', '%' . $filters['search'] . '%');
+        }
+        if (!empty($filters['disk']) && $filters['disk'] !== 'all') {
+            $query->where('disk', $filters['disk']);
+        }
+        if (!empty($filters['model_type'])) {
+            $query->where('model_type', $filters['model_type']);
+        }
+        if (!empty($filters['filter']) && $filters['filter'] !== 'all') {
+            $filter = $filters['filter'];
+            if ($filter === 'used') {
+                $query->where('is_used', true);
+            } elseif ($filter === 'unused') {
+                $query->where('is_used', false);
+            } elseif (in_array($filter, ['images', 'documents', 'videos', 'audio'])) {
+                $typeMap = ['images' => 'image', 'documents' => 'document', 'videos' => 'video', 'audio' => 'audio'];
+                $query->where('type', $typeMap[$filter]);
+            }
+        }
+
+        $paginator = $query->latest()->paginate($perPage);
+        
+        $paginator->getCollection()->transform(function (FileUpload $file) {
+            return $this->toDto($file);
+        });
+
+        return $paginator;
+    }
+
+    public function delete(string $path, bool $force = false): bool
+    {
+        /** @var FileUpload|null $file */
+        $file = FileUpload::withTrashed()->where('path', $path)->first();
+        if (!$file) {
+            return false;
+        }
+
+        if ($force) {
+            // Delete physical file
+            if (\Illuminate\Support\Facades\Storage::disk($file->disk)->exists($file->path)) {
+                \Illuminate\Support\Facades\Storage::disk($file->disk)->delete($file->path);
+            }
+
+            // Delete thumbnails
+            $dir = dirname($file->path);
+            $dir = $dir === '.' ? '' : $dir . '/';
+            
+            foreach (array_keys(config('file-upload.thumbnails.sizes', [])) as $sizeName) {
+                $thumbPath = "{$dir}thumb_{$sizeName}_{$file->name}";
+                if (\Illuminate\Support\Facades\Storage::disk($file->disk)->exists($thumbPath)) {
+                    \Illuminate\Support\Facades\Storage::disk($file->disk)->delete($thumbPath);
+                }
+            }
+
+            return (bool) $file->forceDelete();
+        }
+
+        return (bool) $file->delete();
+    }
+
+    public function restore(string $path): bool
+    {
+        /** @var FileUpload|null $file */
+        $file = FileUpload::withTrashed()->where('path', $path)->first();
+        if ($file) {
+            return (bool) $file->restore();
+        }
+        return false;
+    }
+
+    public function getOrphanedFiles(int $perPage = 20): LengthAwarePaginator
+    {
+        $paginator = FileUpload::where('is_used', false)->paginate($perPage);
+
+        $paginator->getCollection()->transform(function (FileUpload $file) {
+            return $this->toDto($file);
+        });
+
+        return $paginator;
+    }
+
+    public function getDuplicateFiles(): array
+    {
+        // Simple duplicate grouping for Database Mode
+        // Groups by original_name and size
+        $duplicates = FileUpload::select('original_name', 'size')
+            ->groupBy('original_name', 'size')
+            ->havingRaw('COUNT(*) > 1')
+            ->get();
+
+        $result = [];
+        foreach ($duplicates as $duplicate) {
+            $files = FileUpload::where('original_name', $duplicate->original_name)
+                ->where('size', $duplicate->size)
+                ->get()
+                ->map(fn(FileUpload $f) => $this->toDto($f))
+                ->toArray();
+            
+            $result[] = $files;
+        }
+
+        return $result;
+    }
+
+    public function getStats(array $filters = []): array
+    {
+        $query = FileUpload::query();
+
+        if (!empty($filters['search'])) {
+            $query->where('original_name', 'like', '%' . $filters['search'] . '%');
+        }
+        if (!empty($filters['disk']) && $filters['disk'] !== 'all') {
+            $query->where('disk', $filters['disk']);
+        }
+        if (!empty($filters['model_type'])) {
+            $query->where('model_type', $filters['model_type']);
+        }
+        if (!empty($filters['filter']) && $filters['filter'] !== 'all' && !in_array($filters['filter'], ['images', 'documents', 'videos', 'audio'])) {
+             if ($filters['filter'] === 'used') {
+                 $query->where('is_used', true);
+             } elseif ($filters['filter'] === 'unused') {
+                 $query->where('is_used', false);
+             }
+        }
+
+        return [
+            'total_files' => (clone $query)->count(),
+            'total_size' => (clone $query)->sum('size'),
+            'used_files' => (clone $query)->where('is_used', true)->count(),
+            'unused_files' => (clone $query)->where('is_used', false)->count(),
+            'images' => (clone $query)->whereIn('mime_type', ['image/jpeg', 'image/png', 'image/webp', 'image/gif'])->count(),
+            'videos' => (clone $query)->whereIn('mime_type', ['video/mp4', 'video/quicktime'])->count(),
+            'documents' => (clone $query)->whereIn('mime_type', ['application/pdf', 'application/msword'])->count(),
+            'other' => (clone $query)->whereNotIn('mime_type', ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'video/mp4', 'video/quicktime', 'application/pdf', 'application/msword'])->count(),
+        ];
+    }
+
+    protected function toDto(FileUpload $file): FileDto
+    {
+        return new FileDto(
+            path: $file->path,
+            name: $file->name,
+            mimeType: $file->mime_type,
+            size: (int) $file->size,
+            lastModified: $file->updated_at?->toIso8601String() ?? now()->toIso8601String(),
+            isUsed: (bool) $file->is_used,
+            url: $file->url,
+            disk: $file->disk
+        );
+    }
+}

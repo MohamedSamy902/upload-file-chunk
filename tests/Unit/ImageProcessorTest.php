@@ -41,7 +41,7 @@ class ImageProcessorTest extends TestCase
     {
         parent::tearDown();
         if (file_exists($this->testImagePath)) {
-            @unlink($this->testImagePath);
+            unlink($this->testImagePath);
         }
     }
 

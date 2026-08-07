@@ -13,8 +13,8 @@ interface SsrfValidatorContract
      * and optional domain allowlist.
      *
      * @param  string  $url
-     * @return void
+     * @return string         The resolved IP address to be used with CURLOPT_RESOLVE
      * @throws SsrfException  When the URL is blocked
      */
-    public function validate(string $url): void;
+    public function validate(string $url): string;
 }

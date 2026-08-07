@@ -592,3 +592,6 @@ Contributions are welcome. Please open an issue first to discuss the change you 
 ## License
 
 The MIT License (MIT). Please see [LICENSE](LICENSE) for more information.
+
+### Important Requirements for Production Environments
+When using the Resumable/Chunk Upload feature in a distributed production environment, you **MUST** ensure that your `CACHE_DRIVER` in `.env` is set to a driver that supports **Atomic Locks** (e.g., `redis`, `memcached`, `database`, or `dynamodb`). Using drivers like `file` or `array` may result in race conditions and data corruption when uploading multiple chunks concurrently.

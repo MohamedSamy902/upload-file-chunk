@@ -69,6 +69,8 @@ class AdvancedFileUploadServiceProvider extends ServiceProvider
             $this->publishMigrations();
             $this->commands([
                 \MohamedSamy902\AdvancedFileUpload\Console\Commands\PruneUnusedFiles::class,
+                \MohamedSamy902\AdvancedFileUpload\Console\Commands\PruneExpiredSessions::class,
+                \MohamedSamy902\AdvancedFileUpload\Console\ScanFilesCommand::class,
             ]);
         }
 
@@ -105,6 +107,13 @@ class AdvancedFileUploadServiceProvider extends ServiceProvider
      */
     private function registerServices(): void
     {
+        $this->app->singleton(\MohamedSamy902\AdvancedFileUpload\Contracts\FileRepositoryInterface::class, function ($app) {
+            if (config('file-upload.database.enabled', true)) {
+                return $app->make(\MohamedSamy902\AdvancedFileUpload\Repositories\DatabaseFileRepository::class);
+            }
+            return $app->make(\MohamedSamy902\AdvancedFileUpload\Repositories\DiskFileRepository::class);
+        });
+
         $this->app->singleton(FileValidator::class);
 
         $this->app->singleton(UrlDownloader::class, fn ($app) => new UrlDownloader(

@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use MohamedSamy902\AdvancedFileUpload\Contracts\SsrfValidatorContract;
+use MohamedSamy902\AdvancedFileUpload\Exceptions\RateLimitExceededException;
 use RuntimeException;
 
 /**
@@ -51,83 +52,18 @@ final class UrlDownloader
      */
     public function download(string $url, array $options = []): UploadedFile
     {
-        $this->ssrfValidator->validate($url);
+        $resolvedIp = $this->ssrfValidator->validate($url);
+        
+        $parsed = parse_url($url);
+        $host = $parsed['host'];
+        $port = $parsed['port'] ?? (strtolower($parsed['scheme'] ?? '') === 'https' ? 443 : 80);
+        $resolveConfig = ["{$host}:{$port}:{$resolvedIp}"];
 
-        $useChunked = (bool) config('file-upload.url_download.chunked', true);
-
-        return $useChunked
-            ? $this->downloadIntoMemory($url, $options)
-            : $this->streamToDisk($url, $options);
+        // Always stream to disk to prevent memory exhaustion (OOM) on large files
+        return $this->streamToDisk($url, $options, $resolveConfig);
     }
 
-    /**
-     * Downloads the remote file into memory, then writes to a temp file.
-     *
-     * Retries up to three times when the server responds with HTTP 429,
-     * using exponential back-off (1s, 2s, 4s).
-     *
-     * @param string $url
-     * @param array  $options
-     * @return UploadedFile
-     * @throws RuntimeException
-     */
-    private function downloadIntoMemory(string $url, array $options): UploadedFile
-    {
-        $timeout    = (int) ($options['timeout'] ?? config('file-upload.url_upload.timeout_seconds', 10));
-        $maxBytes   = (int) ($options['max_size'] ?? config('file-upload.url_upload.max_size_bytes', 52428800));
-        $maxRetries = 3;
-        $response   = null;
-        $tempPath   = null;
-
-        try {
-            for ($attempt = 0; $attempt <= $maxRetries; $attempt++) {
-                $response = Http::timeout($timeout)
-                    ->withHeaders(['Accept' => '*/*'])
-                    ->get($url);
-
-                if ($response->successful()) {
-                    break;
-                }
-
-                if ($response->status() === 429 && $attempt < $maxRetries) {
-                    $delay = (int) pow(2, $attempt);
-                    Log::info("HTTP 429 from [{$url}], retrying in {$delay}s (attempt {$attempt}/{$maxRetries}).");
-                    sleep($delay);
-                    continue;
-                }
-
-                break;
-            }
-
-            if (!$response || $response->failed()) {
-                $status = $response ? $response->status() : 'unknown';
-                throw new RuntimeException("Failed to download [{$url}]. HTTP status: {$status}.");
-            }
-
-            $mime = $this->mimeResolver->parseContentType($response->header('Content-Type', ''));
-            $this->fileValidator->validateUrlMime($mime);
-
-            $bodySize = strlen($response->body());
-            if ($bodySize > $maxBytes) {
-                $limitMb = round($maxBytes / 1048576, 2);
-                throw new RuntimeException("Downloaded file exceeds the {$limitMb}MB limit.");
-            }
-
-            $ext          = $this->mimeResolver->toExtension($mime, $url);
-            $originalName = pathinfo(parse_url($url, PHP_URL_PATH), PATHINFO_FILENAME) ?: 'file';
-            $tempPath     = sys_get_temp_dir() . '/' . Str::uuid() . '.' . $ext;
-
-            if (file_put_contents($tempPath, $response->body()) === false) {
-                throw new RuntimeException('Failed to write temporary file to disk.');
-            }
-
-            return new UploadedFile($tempPath, "{$originalName}.{$ext}", $mime, null, true);
-
-        } catch (\Exception $e) {
-            $this->cleanupTemp($tempPath);
-            throw new RuntimeException('Download failed: ' . $e->getMessage(), 0, $e);
-        }
-    }
+    // Memory-exhausting downloadIntoMemory method has been removed for security and performance.
 
     /**
      * Streams the remote file directly to disk without loading it into memory.
@@ -137,20 +73,29 @@ final class UrlDownloader
      *
      * @param string $url
      * @param array  $options
+     * @param array  $resolveConfig
      * @return UploadedFile
      * @throws RuntimeException
      */
-    private function streamToDisk(string $url, array $options): UploadedFile
+    private function streamToDisk(string $url, array $options, array $resolveConfig): UploadedFile
     {
         $timeout  = (int) ($options['timeout'] ?? config('file-upload.url_upload.timeout_seconds', 10));
         $maxBytes = (int) ($options['max_size'] ?? config('file-upload.url_upload.max_size_bytes', 52428800));
         $tempPath = sys_get_temp_dir() . '/' . Str::uuid() . '.tmp';
 
         try {
-            $head = Http::timeout(10)->head($url);
+            $head = Http::timeout(10)
+                ->withoutRedirecting()
+                ->withOptions(['curl' => [CURLOPT_RESOLVE => $resolveConfig]])
+                ->head($url);
 
-            if ($head->failed()) {
-                throw new RuntimeException("Cannot access [{$url}]. HTTP status: {$head->status()}.");
+            if (!$head || $head->failed()) {
+                $status = $head ? $head->status() : 'unknown';
+                if ($status === 429) {
+                    $retryAfter = (int) ($head->header('Retry-After', 60));
+                    throw new RateLimitExceededException("Rate limit exceeded (HTTP 429) when accessing [{$url}].", $retryAfter);
+                }
+                throw new RuntimeException("Cannot access [{$url}]. HTTP status: {$status}.");
             }
 
             $contentLength = (int) $head->header('Content-Length');
@@ -163,11 +108,25 @@ final class UrlDownloader
             $this->fileValidator->validateUrlMime($mime);
 
             $response = Http::timeout($timeout)
-                ->withOptions(['sink' => $tempPath])
+                ->withoutRedirecting()
+                ->withOptions([
+                    'sink' => $tempPath,
+                    'curl' => [CURLOPT_RESOLVE => $resolveConfig],
+                    'progress' => function (int $downloadTotal, int $downloadedBytes) use ($maxBytes) {
+                        if ($downloadedBytes > $maxBytes) {
+                            throw new \RuntimeException('Downloaded file exceeds the maximum allowed size.');
+                        }
+                    },
+                ])
                 ->get($url);
 
-            if ($response->failed()) {
-                throw new RuntimeException("Failed to download [{$url}]. HTTP status: {$response->status()}.");
+            if (!$response || $response->failed()) {
+                $status = $response ? $response->status() : 'unknown';
+                if ($status === 429) {
+                    $retryAfter = (int) ($response->header('Retry-After', 60));
+                    throw new RateLimitExceededException("Rate limit exceeded (HTTP 429) when downloading [{$url}].", $retryAfter);
+                }
+                throw new RuntimeException("Failed to download [{$url}]. HTTP status: {$status}.");
             }
 
             $actualSize = filesize($tempPath);
@@ -182,6 +141,9 @@ final class UrlDownloader
 
         } catch (\Exception $e) {
             $this->cleanupTemp($tempPath);
+            if ($e instanceof RateLimitExceededException) {
+                throw $e;
+            }
             throw new RuntimeException('Stream download failed: ' . $e->getMessage(), 0, $e);
         }
     }
@@ -195,8 +157,8 @@ final class UrlDownloader
      */
     private function cleanupTemp(?string $path): void
     {
-        if ($path !== null && file_exists($path)) {
-            @unlink($path);
+        if ($path !== null && is_file($path)) {
+            unlink($path);
         }
     }
 }

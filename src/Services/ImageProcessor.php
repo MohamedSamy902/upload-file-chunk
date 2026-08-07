@@ -49,7 +49,17 @@ final class ImageProcessor implements ImageProcessorContract
     public function process(string $path, array $config, array $options): string
     {
         try {
+            if (!is_file($path) || !is_readable($path)) {
+                throw new Exception("File is not accessible for image processing.");
+            }
+            $dimensions = getimagesize($path);
+            if ($dimensions !== false && ($dimensions[0] > 8000 || $dimensions[1] > 8000)) {
+                throw new Exception("Image dimensions exceed the maximum allowed limit of 8000x8000 pixels.");
+            }
+
             $image = $this->manager->read($path);
+            $image->core(); // No-op, in v3 EXIF is dropped on encode by default
+
 
             // 1. Resize
             $resize = $config['resize'] ?? [];
@@ -119,7 +129,17 @@ final class ImageProcessor implements ImageProcessorContract
     public function thumbnail(string $path, ?int $width, ?int $height, bool $crop): string
     {
         try {
+            if (!is_file($path) || !is_readable($path)) {
+                throw new Exception("File is not accessible for thumbnail generation.");
+            }
+            $dimensions = getimagesize($path);
+            if ($dimensions !== false && ($dimensions[0] > 8000 || $dimensions[1] > 8000)) {
+                throw new Exception("Image dimensions exceed the maximum allowed limit of 8000x8000 pixels.");
+            }
+
             $image = $this->manager->read($path);
+            $image->core(); // No-op, in v3 EXIF is dropped on encode by default
+
 
             if ($crop && $width && $height) {
                 // cover() = crop to fill exactly (was fit() in v2)

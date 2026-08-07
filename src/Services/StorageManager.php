@@ -82,10 +82,10 @@ final class StorageManager
                 databaseId:    $databaseId,
             );
 
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             // ✅ Rollback both the main file AND all generated thumbnails
             $this->rollbackFile($disk, $fullPath);
-            $this->rollbackThumbnails($disk, $thumbnailUrls);
+            $this->deleteThumbnails($disk, $fullPath, $fileName, $config);
             Log::error("File storage failed [{$originalName}]: " . $e->getMessage());
             throw new RuntimeException('Failed to store file: ' . $e->getMessage(), 0, $e);
         }
@@ -140,11 +140,28 @@ final class StorageManager
 
         if ($processingEnabled) {
             $content = $this->imageProcessor->process($file->getRealPath(), $imageConfig, $options);
+            Storage::disk($disk)->put($fullPath, $content);
         } else {
-            $content = file_get_contents($file->getRealPath());
+            $dir = match ($d = dirname($fullPath)) {
+                '.' => '',
+                default => $d,
+            };
+            
+            // Basic SVG sanitization to strip script tags
+            if (str_contains($mime, 'svg')) {
+                $svgContent = file_get_contents($file->getRealPath());
+                $sanitizer = new \enshrined\svgSanitize\Sanitizer();
+                $cleanSvg = $sanitizer->sanitize($svgContent);
+                
+                if ($cleanSvg !== false) {
+                    Storage::disk($disk)->put($fullPath, $cleanSvg);
+                } else {
+                    throw new RuntimeException("Failed to sanitize SVG file.");
+                }
+            } else {
+                Storage::disk($disk)->putFileAs($dir, $file, basename($fullPath));
+            }
         }
-
-        Storage::disk($disk)->put($fullPath, $content);
     }
 
     /**
@@ -265,7 +282,8 @@ final class StorageManager
         // will rollback the already-written physical file and thumbnails.
         $record = \Illuminate\Support\Facades\DB::transaction(
             static function () use ($model, $originalName, $fileName, $fullPath, $disk, $mime, $size, $thumbnails) {
-                return $model::create([
+                $modelInstance = new $model();
+                $modelInstance->forceFill([
                     'original_name' => $originalName,
                     'name'          => $fileName,
                     'path'          => $fullPath,
@@ -277,6 +295,8 @@ final class StorageManager
                     'is_used'       => false,
                     'metadata'      => empty($thumbnails) ? null : ['thumbnails' => $thumbnails],
                 ]);
+                $modelInstance->save();
+                return $modelInstance;
             }
         );
 
@@ -365,11 +385,16 @@ final class StorageManager
     private function deleteThumbnails(string $disk, string $filePath, string $fileName, array $config): void
     {
         $dir = dirname($filePath);
+        $dir = $dir === '.' ? '' : $dir . '/';
 
         foreach (array_keys($config['thumbnails']['sizes'] ?? []) as $sizeName) {
-            $thumbPath = "{$dir}/thumb_{$sizeName}_{$fileName}";
-            if (Storage::disk($disk)->exists($thumbPath)) {
-                Storage::disk($disk)->delete($thumbPath);
+            $thumbPath = "{$dir}thumb_{$sizeName}_{$fileName}";
+            try {
+                if (Storage::disk($disk)->exists($thumbPath)) {
+                    Storage::disk($disk)->delete($thumbPath);
+                }
+            } catch (\Exception $e) {
+                Log::warning("Failed to delete thumbnail [{$thumbPath}]: " . $e->getMessage());
             }
         }
     }
@@ -388,7 +413,7 @@ final class StorageManager
      */
     private function resolveExtension(UploadedFile $file, string $mime, array $config, array $options): string
     {
-        $extension = $file->getClientOriginalExtension() ?: ($file->extension() ?: 'bin');
+        $extension = $file->extension() ?: 'bin';
 
         $imageConfig = $config['processing']['image'] ?? [];
         $isImage     = str_starts_with($mime, 'image');
@@ -437,28 +462,5 @@ final class StorageManager
         }
     }
 
-    /**
-     * Removes all thumbnail files that were generated before a failure.
-     *
-     * Called during rollback when DB persistence fails after thumbnails
-     * have already been written to disk.
-     *
-     * @param string $disk
-     * @param array<string, string> $thumbnailUrls Map of size name => URL
-     */
-    private function rollbackThumbnails(string $disk, array $thumbnailUrls): void
-    {
-        foreach ($thumbnailUrls as $url) {
-            // Reconstruct the path from the URL by stripping the public prefix
-            $relativePath = ltrim(parse_url($url, PHP_URL_PATH), '/');
-            // Try to find and delete the file — ignore if already gone
-            try {
-                if (Storage::disk($disk)->exists($relativePath)) {
-                    Storage::disk($disk)->delete($relativePath);
-                }
-            } catch (\Exception) {
-                // Silently ignore — best-effort cleanup
-            }
-        }
-    }
+
 }

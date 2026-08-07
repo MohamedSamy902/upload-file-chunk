@@ -207,10 +207,10 @@
 @else
     <div class="media-grid">
         @foreach($files as $file)
-        <div class="media-card" id="file-{{ $file->id }}">
+        <div class="media-card" id="file-{{ $file->encoded_path }}">
             {{-- Checkbox for bulk select --}}
             <label class="premium-checkbox-wrapper" style="position: absolute; top: 12px; left: 12px; z-index: 10;">
-                <input type="checkbox" class="file-checkbox" value="{{ $file->id }}">
+                <input type="checkbox" class="file-checkbox" value="{{ $file->encoded_path }}">
                 <span class="premium-checkmark"></span>
             </label>
 
@@ -234,12 +234,12 @@
             <div class="media-actions">
                 @if($file->trashed())
                     <button class="media-action-btn" title="Restore"
-                            onclick="restoreFile({{ $file->id }})"
+                            onclick="restoreFile('{{ $file->encoded_path }}')"
                             style="background:rgba(16,185,129,0.9); color:#fff;">
                         <i class="fas fa-undo"></i>
                     </button>
                     <button class="media-action-btn" title="Delete Forever"
-                            onclick="deleteFile({{ $file->id }}, true)"
+                            onclick="deleteFile('{{ $file->encoded_path }}', true)"
                             style="background:rgba(239,68,68,0.9); color:#fff;">
                         <i class="fas fa-fire"></i>
                     </button>
@@ -250,7 +250,7 @@
                         <i class="fas fa-external-link-alt"></i>
                     </a>
                     <button class="media-action-btn" title="Delete"
-                            onclick="deleteFile({{ $file->id }})"
+                            onclick="deleteFile('{{ $file->encoded_path }}')"
                             style="background:rgba(239,68,68,0.9); color:#fff;">
                         <i class="fas fa-trash"></i>
                     </button>

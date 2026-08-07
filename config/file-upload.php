@@ -143,6 +143,19 @@ return [
     ],
 
     // =========================================================================
+    // =========================================================================
+    // Multi-Source Media & Scanning
+    // =========================================================================
+
+    // List of custom Eloquent models that use the HasMediaFields trait.
+    // The Dashboard and scanners will automatically discover and include these models.
+    'media_models' => [],
+
+    // Maximum number of files to scan in a single Orphaned Files scan operation.
+    // Increase if you have massive storage, but keep reasonable to prevent OOM.
+    'max_orphan_scan_limit' => env('FILE_UPLOAD_MAX_SCAN_LIMIT', 100000),
+
+    // =========================================================================
     // Database Tracking
     // =========================================================================
 
@@ -158,6 +171,8 @@ return [
     // =========================================================================
 
     'security' => [
+        // Number of files requested for deletion at which an extra warning is triggered.
+        'bulk_delete_warning_threshold' => 100,
         // Validate file binary magic bytes against declared MIME type
         'strict_mime_validation' => true,
         'rate_limit'             => [
@@ -218,6 +233,8 @@ return [
         // Middleware applied to all dashboard routes
         // Add 'auth' to require login, or a custom middleware like 'admin'
         'middleware'   => ['web'],
+        // Allow anonymous users to view/manage media via the Dashboard (not recommended for production)
+        'allow_anonymous_management' => env('FILE_UPLOAD_UI_ANONYMOUS', false),
     ],
 
 ];
