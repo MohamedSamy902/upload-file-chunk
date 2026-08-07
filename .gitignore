@@ -5,3 +5,16 @@ composer.lock
 coverage/
 .DS_Store
 Thumbs.db
+
+# Environment
+.env
+.env.*
+
+# Frontend
+node_modules/
+npm-debug.log
+
+# IDE and Editor
+.idea/
+.vscode/
+*.swp
