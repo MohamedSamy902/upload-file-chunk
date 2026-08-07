@@ -22,7 +22,7 @@ class PruneExpiredSessions extends Command
 
         if ($count === 0) {
             $this->info("No expired upload sessions found.");
-            return self::SUCCESS;
+            return 0;
         }
 
         $this->info("Cleaning up {$count} expired sessions...");
@@ -42,6 +42,6 @@ class PruneExpiredSessions extends Command
         }
 
         $this->info("Successfully cleaned up {$deleted} expired sessions.");
-        return self::SUCCESS;
+        return 0;
     }
 }

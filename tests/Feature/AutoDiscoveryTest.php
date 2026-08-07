@@ -60,7 +60,7 @@ class AutoDiscoveryTest extends TestCase
 
         // 3. Run Usage Scanner
         $scanner = new FileUsageScanner($modelScanner);
-        $usedPaths = $scanner->getAllUsedPaths();
+        $usedPaths = iterator_to_array($scanner->getAllUsedPaths());
 
         // 4. Assert
         $this->assertCount(4, $usedPaths, 'Scanner should find exactly 4 used paths');

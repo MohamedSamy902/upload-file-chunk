@@ -7,6 +7,7 @@ namespace MohamedSamy902\AdvancedFileUpload\Services;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Auth;
 use MohamedSamy902\AdvancedFileUpload\Contracts\FileUploadContract;
 use MohamedSamy902\AdvancedFileUpload\Contracts\QuotaManagerContract;
 use MohamedSamy902\AdvancedFileUpload\ValueObjects\UploadResult;
@@ -445,11 +446,7 @@ class FileUploadService implements FileUploadContract
         $path = $file->getRealPath();
 
         if ($path !== false && is_file($path)) {
-            try {
-                unlink($path);
-            } catch (\Throwable $e) {
-                Log::warning("Failed to delete temp file [{$path}]: " . $e->getMessage());
-            }
+            \Illuminate\Support\Facades\File::delete($path);
         }
     }
 }

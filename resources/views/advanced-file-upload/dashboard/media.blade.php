@@ -273,6 +273,14 @@
                     <span class="badge badge-{{ $file->type }}">{{ $file->type }}</span>
                     <span>{{ $file->human_size }}</span>
                 </div>
+                
+                @if(isset($file->metadata['is_thumbnail_guess']) && $file->metadata['is_thumbnail_guess'])
+                    <div style="margin-top:4px;">
+                        <span class="badge" style="background:var(--info-bg);color:var(--info);font-size:10px;display:inline-block;" title="Presumed parent: {{ $file->metadata['guessed_parent'] }}">
+                            <i class="fas fa-compress-arrows-alt"></i> Thumbnail ({{ $file->metadata['guessed_size'] }})
+                        </span>
+                    </div>
+                @endif
                 <div style="margin-top:6px; display:flex; gap: 4px; flex-wrap:wrap;">
                     @if($file->trashed())
                         <span class="badge" style="background:var(--danger-bg);color:var(--danger);font-size:10px;">
@@ -385,34 +393,66 @@
         const ids = Array.from(document.querySelectorAll('.file-checkbox:checked')).map(cb => cb.value);
         if (ids.length === 0) return;
 
-        Swal.fire({
-            title: force ? 'Permanently Delete Selected?' : 'Move Selected to Trash?',
-            text: force ? `You are about to permanently delete ${ids.length} files.` : `You are moving ${ids.length} files to trash.`,
-            icon: 'warning',
-            showCancelButton: true,
-            confirmButtonColor: 'var(--danger)',
-            cancelButtonColor: 'var(--text-muted)',
-            confirmButtonText: 'Yes, proceed!'
-        }).then((result) => {
-            if (result.isConfirmed) {
-                const url = force ? '{{ route("advanced-file-upload.media.bulk-force-destroy") }}' : '{{ route("advanced-file-upload.media.bulk-destroy") }}';
-                fetch(url, {
-                    method: 'POST',
-                    headers: { 
-                        'X-CSRF-TOKEN': CSRF, 
-                        'Content-Type': 'application/json',
-                        'Accept': 'application/json' 
-                    },
-                    body: JSON.stringify({ ids: ids })
-                })
-                .then(r => r.json())
-                .then(d => {
-                    toast(d.message);
-                    setTimeout(() => location.reload(), 1000);
-                })
-                .catch(() => toast('Bulk delete failed', 'error'));
+        // Fetch preview
+        fetch('{{ route("advanced-file-upload.media.bulk-destroy-preview") }}', {
+            method: 'POST',
+            headers: { 
+                'X-CSRF-TOKEN': CSRF, 
+                'Content-Type': 'application/json',
+                'Accept': 'application/json' 
+            },
+            body: JSON.stringify({ ids: ids })
+        })
+        .then(r => r.json())
+        .then(data => {
+            if (!data.status || !data.preview) {
+                return toast('Preview failed', 'error');
             }
-        });
+            
+            const p = data.preview;
+            if (p.count === 0) return toast('No valid files selected', 'warning');
+
+            const extraWarning = p.requires_extra_warning ? `<div style="color:var(--danger); font-weight:bold; margin-top:10px;">⚠️ WARNING: You are processing an unusually large number of files!</div>` : '';
+            
+            let sampleHtml = '';
+            if (p.sample && p.sample.length > 0) {
+                sampleHtml = `<div style="margin-top:10px; font-size:12px; text-align:left; background:var(--bg-card); padding:10px; border-radius:4px; opacity:0.8; word-break: break-all;">
+                    <strong>Sample files:</strong><br>
+                    ${p.sample.map(s => `• ${s}`).join('<br>')}
+                    ${p.count > p.sample.length ? '<br>...and more' : ''}
+                </div>`;
+            }
+
+            Swal.fire({
+                title: force ? 'Permanently Delete?' : 'Move to Trash?',
+                html: `You are about to process <strong>${p.count}</strong> files.<br>${extraWarning}${sampleHtml}`,
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: 'var(--danger)',
+                cancelButtonColor: 'var(--text-muted)',
+                confirmButtonText: 'Yes, proceed!'
+            }).then((result) => {
+                if (result.isConfirmed) {
+                    const url = force ? '{{ route("advanced-file-upload.media.bulk-force-destroy") }}' : '{{ route("advanced-file-upload.media.bulk-destroy") }}';
+                    fetch(url, {
+                        method: 'POST',
+                        headers: { 
+                            'X-CSRF-TOKEN': CSRF, 
+                            'Content-Type': 'application/json',
+                            'Accept': 'application/json' 
+                        },
+                        body: JSON.stringify({ token: p.token })
+                    })
+                    .then(r => r.json())
+                    .then(d => {
+                        toast(d.message);
+                        setTimeout(() => location.reload(), 1000);
+                    })
+                    .catch(() => toast('Bulk delete failed', 'error'));
+                }
+            });
+        })
+        .catch(() => toast('Could not fetch preview', 'error'));
     }
 </script>
 @endpush

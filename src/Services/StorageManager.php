@@ -62,13 +62,18 @@ final class StorageManager
         try {
             $this->writeFile($file, $fullPath, $disk, $mime, $config, $options);
 
-            $thumbnailUrls = $this->maybeGenerateThumbnails(
+            $thumbnailPaths = $this->maybeGenerateThumbnails(
                 $file, $fullPath, $fileName, $disk, $mime, $config
             );
 
             $databaseId = $this->maybeWriteRecord(
-                $originalName, $fileName, $fullPath, $disk, $mime, $file->getSize(), $thumbnailUrls, $config
+                $originalName, $fileName, $fullPath, $disk, $mime, $file->getSize(), $thumbnailPaths, $config
             );
+
+            $thumbnailUrls = [];
+            foreach ($thumbnailPaths as $sizeName => $thumbPath) {
+                $thumbnailUrls[$sizeName] = $this->buildUrl($config, $disk, $thumbPath);
+            }
 
             return new UploadResult(
                 status:        true,
@@ -149,6 +154,11 @@ final class StorageManager
             
             // Basic SVG sanitization to strip script tags
             if (str_contains($mime, 'svg')) {
+                // Prevent XML Entity Expansion / Memory Exhaustion by limiting SVG size to 2MB before parsing
+                if ($file->getSize() > 2 * 1024 * 1024) {
+                    throw new RuntimeException("SVG file exceeds the maximum allowed size of 2MB for safe parsing.");
+                }
+
                 $svgContent = file_get_contents($file->getRealPath());
                 $sanitizer = new \enshrined\svgSanitize\Sanitizer();
                 $cleanSvg = $sanitizer->sanitize($svgContent);
@@ -223,7 +233,7 @@ final class StorageManager
         $dir      = dirname($fullPath);
         $baseName = pathinfo($fileName, PATHINFO_FILENAME);
         $ext      = pathinfo($fileName, PATHINFO_EXTENSION);
-        $urls     = [];
+        $paths    = [];
 
         foreach ($sizes as $sizeName => $dimensions) {
             try {
@@ -236,14 +246,14 @@ final class StorageManager
 
                 Storage::disk($disk)->put($thumbPath, $content);
 
-                $urls[$sizeName] = $this->buildUrl($config, $disk, $thumbPath);
+                $paths[$sizeName] = $thumbPath;
 
             } catch (\Exception $e) {
                 Log::error("Thumbnail [{$sizeName}] generation failed: " . $e->getMessage());
             }
         }
 
-        return $urls;
+        return $paths;
     }
 
     /**
@@ -325,12 +335,22 @@ final class StorageManager
         $disk = $record->disk ?? $config['storage']['disk'];
 
         if (Storage::disk($disk)->exists($record->path)) {
-            Storage::disk($disk)->delete($record->path);
+            if (!Storage::disk($disk)->delete($record->path)) {
+                throw new \RuntimeException("Failed to delete physical file: {$record->path}");
+            }
         } else {
             Log::warning("Physical file not found during delete: {$record->path}");
         }
 
-        if ($config['thumbnails']['enabled'] ?? false) {
+        if (!empty($record->metadata['thumbnails']) && is_array($record->metadata['thumbnails'])) {
+            foreach ($record->metadata['thumbnails'] as $thumbPath) {
+                if (is_string($thumbPath) && Storage::disk($disk)->exists($thumbPath)) {
+                    if (!Storage::disk($disk)->delete($thumbPath)) {
+                        throw new \RuntimeException("Failed to delete thumbnail: {$thumbPath}");
+                    }
+                }
+            }
+        } else {
             $this->deleteThumbnails($disk, $record->path, $record->name, $config);
         }
 
@@ -358,13 +378,14 @@ final class StorageManager
             throw new RuntimeException("File not found in storage: {$path}");
         }
 
-        Storage::disk($disk)->delete($path);
-
-        // ✅ Fixed: also clean thumbnails when deleting by path
-        if ($config['thumbnails']['enabled'] ?? false) {
-            $fileName = basename($path);
-            $this->deleteThumbnails($disk, $path, $fileName, $config);
+        if (!Storage::disk($disk)->delete($path)) {
+            throw new RuntimeException("Failed to delete physical file: {$path}");
         }
+
+        // Always attempt to clean thumbnails when deleting by path, 
+        // regardless of whether the thumbnail feature is currently enabled.
+        $fileName = basename($path);
+        $this->deleteThumbnails($disk, $path, $fileName, $config);
 
         Log::info("File deleted from storage: {$path}.");
 
@@ -386,16 +407,24 @@ final class StorageManager
     {
         $dir = dirname($filePath);
         $dir = $dir === '.' ? '' : $dir . '/';
+        $baseName = pathinfo($fileName, PATHINFO_FILENAME);
+        $ext = pathinfo($fileName, PATHINFO_EXTENSION);
 
-        foreach (array_keys($config['thumbnails']['sizes'] ?? []) as $sizeName) {
-            $thumbPath = "{$dir}thumb_{$sizeName}_{$fileName}";
-            try {
+        try {
+            $thumbnailsConfig = $config['thumbnails']['sizes'] ?? [];
+            foreach (array_keys($thumbnailsConfig) as $sizeName) {
+                $thumbPath = "{$dir}thumb_{$sizeName}_{$baseName}.{$ext}";
                 if (Storage::disk($disk)->exists($thumbPath)) {
-                    Storage::disk($disk)->delete($thumbPath);
+                    if (!Storage::disk($disk)->delete($thumbPath)) {
+                        throw new \RuntimeException("Failed to delete thumbnail: {$thumbPath}");
+                    }
                 }
-            } catch (\Exception $e) {
-                Log::warning("Failed to delete thumbnail [{$thumbPath}]: " . $e->getMessage());
             }
+        } catch (\Exception $e) {
+            if ($e instanceof \RuntimeException) {
+                throw $e; // Do not swallow our own deletion failure exceptions
+            }
+            Log::error("Failed to clean up thumbnails: " . $e->getMessage());
         }
     }
 

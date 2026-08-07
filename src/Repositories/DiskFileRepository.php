@@ -112,13 +112,21 @@ class DiskFileRepository implements FileRepositoryInterface
     {
         // Ideally this comes from Cache populated by an Artisan command.
         $orphanedPaths = Cache::remember('file-upload:orphans', 3600, function () {
-            $usedPaths = $this->scanner->getAllUsedPaths();
+            $usedPathsMap = [];
+            foreach ($this->scanner->getAllUsedPaths() as $path) {
+                $usedPathsMap[$path] = true;
+            }
+            
             $allFiles = $this->getDisk()->allFiles($this->getBasePath());
             
-            // Filter out trash
-            $allFiles = array_filter($allFiles, fn($path) => !str_contains($path, '.trash/'));
+            $orphans = [];
+            foreach ($allFiles as $path) {
+                if (!str_contains($path, '.trash/') && !isset($usedPathsMap[$path])) {
+                    $orphans[] = $path;
+                }
+            }
 
-            return array_values(array_diff($allFiles, $usedPaths));
+            return $orphans;
         });
 
         $currentPage = (int) request()->input('page', 1);

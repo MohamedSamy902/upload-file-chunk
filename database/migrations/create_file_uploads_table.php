@@ -25,7 +25,7 @@ return new class extends Migration
             $table->string('name');
             $table->string('path');
             $table->string('disk')->default('public');
-            $table->string('mime_type');
+            $table->string('mime_type')->index();
             $table->string('type', 20)->default('other')->index();
             $table->unsignedBigInteger('size')->nullable();
             $table->unsignedBigInteger('user_id')->nullable()->index();

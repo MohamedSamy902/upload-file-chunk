@@ -14,6 +14,7 @@ use MohamedSamy902\AdvancedFileUpload\Models\FileUpload;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Auth;
+use MohamedSamy902\AdvancedFileUpload\Security\BulkDeletionGuard;
 
 class MediaManagerController extends Controller
 {
@@ -86,6 +87,17 @@ class MediaManagerController extends Controller
             $file->disk_exists = true; // In Disk Mode it's always true. For DB mode it should be validated.
             // Encoded path for safe URLs
             $file->encoded_path = base64_encode($file->path);
+            
+            // Detect if this file is likely a thumbnail based on naming convention
+            $basename = basename($file->path);
+            if (preg_match('/^thumb_([^_]+)_(.+)$/', $basename, $matches)) {
+                $meta = $file->metadata ?? [];
+                $meta['is_thumbnail_guess'] = true;
+                $meta['guessed_size'] = $matches[1];
+                $meta['guessed_parent'] = $matches[2];
+                $file->metadata = $meta;
+            }
+            
             return $file;
         });
 
@@ -166,11 +178,11 @@ class MediaManagerController extends Controller
         return response()->json(['status' => $deleted, 'message' => $deleted ? 'File permanently deleted.' : 'Failed to delete file.']);
     }
 
-    public function bulkDestroy(Request $request): JsonResponse
+    public function bulkDestroyPreview(Request $request, BulkDeletionGuard $guard): JsonResponse
     {
         $encodedPaths = $request->input('ids', []);
         if (empty($encodedPaths)) {
-            return response()->json(['status' => true, 'message' => "0 files moved to trash."]);
+            return response()->json(['status' => true, 'preview' => ['count' => 0, 'token' => null]]);
         }
 
         $paths = array_map(fn($encoded) => base64_decode((string) $encoded), $encodedPaths);
@@ -192,50 +204,42 @@ class MediaManagerController extends Controller
             return response()->json(['status' => false, 'message' => 'Unauthorized.'], 403);
         }
 
-        $count = 0;
-        foreach ($paths as $path) {
-            if ($this->repository->delete($path, false)) {
-                $count++;
-            }
-        }
+        $preview = $guard->preview($paths, 'dashboard');
         
-        return response()->json(['status' => true, 'message' => "{$count} files moved to trash."]);
+        return response()->json([
+            'status' => true,
+            'preview' => $preview
+        ]);
     }
 
-    public function bulkForceDestroy(Request $request): JsonResponse
+    public function bulkDestroy(Request $request, BulkDeletionGuard $guard): JsonResponse
     {
-        $encodedPaths = $request->input('ids', []);
-        if (empty($encodedPaths)) {
-            return response()->json(['status' => true, 'message' => "0 files permanently deleted."]);
-        }
-
-        $paths = array_map(fn($encoded) => base64_decode((string) $encoded), $encodedPaths);
-        $paths = array_filter($paths, fn($path) => !str_contains($path, '../') && !str_contains($path, '..\\') && !str_contains($path, "\0"));
-
-        if (config('file-upload.database.enabled', true)) {
-            $query = FileUpload::withTrashed()->whereIn('path', $paths);
-
-            if (Auth::check()) {
-                $query->where(function ($q) {
-                    $q->whereNull('user_id')->orWhere('user_id', Auth::id());
-                });
-            } elseif (config('file-upload.ui.allow_anonymous_management', false) !== true) {
-                return response()->json(['status' => false, 'message' => 'Unauthorized.'], 403);
-            }
-
-            $paths = $query->pluck('path')->toArray();
-        } elseif (!Auth::check() && config('file-upload.ui.allow_anonymous_management', false) !== true) {
-            return response()->json(['status' => false, 'message' => 'Unauthorized.'], 403);
-        }
-
-        $count = 0;
-        foreach ($paths as $path) {
-            if ($this->repository->delete($path, true)) {
-                $count++;
-            }
+        $token = $request->input('token');
+        if (!$token) {
+            return response()->json(['status' => false, 'message' => 'Missing bulk deletion token. Please preview first.'], 400);
         }
         
-        return response()->json(['status' => true, 'message' => "{$count} files permanently deleted."]);
+        try {
+            $result = $guard->execute($token, false);
+            return response()->json(['status' => true, 'message' => "{$result['deleted']} files moved to trash."]);
+        } catch (\Exception $e) {
+            return response()->json(['status' => false, 'message' => $e->getMessage()], 400);
+        }
+    }
+
+    public function bulkForceDestroy(Request $request, BulkDeletionGuard $guard): JsonResponse
+    {
+        $token = $request->input('token');
+        if (!$token) {
+            return response()->json(['status' => false, 'message' => 'Missing bulk deletion token. Please preview first.'], 400);
+        }
+        
+        try {
+            $result = $guard->execute($token, true);
+            return response()->json(['status' => true, 'message' => "{$result['deleted']} files permanently deleted."]);
+        } catch (\Exception $e) {
+            return response()->json(['status' => false, 'message' => $e->getMessage()], 400);
+        }
     }
 
     public function restore(string $encodedPath): JsonResponse
@@ -257,27 +261,15 @@ class MediaManagerController extends Controller
             return response()->json(['status' => false, 'message' => 'Unauthorized.'], 403);
         }
 
-        $userId = Auth::id();
-
-        $orphanedIds = [];
-        $query = FileUpload::query();
-        
-        if (config('file-upload.database.enabled', true) && $userId !== null) {
-            $query->where('user_id', $userId);
-        }
-
-        $query->chunkByIdDesc(100, function ($files) use (&$orphanedIds) {
-            foreach ($files as $file) {
-                if (!Storage::disk($file->disk)->exists($file->path)) {
-                    $orphanedIds[] = $file->id;
-                }
-            }
-        });
+        // Run the scan command in the background to prevent timeouts on large disks.
+        // The command will update the cache, and the UI will read from it on next load.
+        \Illuminate\Support\Facades\Artisan::queue('file-upload:scan');
         
         return response()->json([
             'status' => true,
-            'orphaned_count' => count($orphanedIds),
-            'orphaned_ids' => $orphanedIds,
+            'orphaned_count' => 'Scanning...',
+            'message' => 'Background scan dispatched successfully. Refresh the page in a few minutes to see updated results.',
+            'checked' => 'all disks',
         ]);
     }
 

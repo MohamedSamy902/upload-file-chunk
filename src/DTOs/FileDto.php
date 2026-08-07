@@ -12,14 +12,15 @@ class FileDto implements Arrayable, Jsonable
     public function __construct(
         public string $path,
         public string $name,
-        public string $mimeType,
-        public int $size,
+        public ?string $mimeType,
+        public ?int $size,
         public string $lastModified,
         public bool $isUsed = true,
         public ?string $url = null,
         public ?string $disk = null,
         public ?string $encoded_path = null,
-        public bool $disk_exists = true
+        public bool $disk_exists = true,
+        public bool $is_missing = false
     ) {
         $this->encoded_path = base64_encode($path);
     }
@@ -31,7 +32,7 @@ class FileDto implements Arrayable, Jsonable
 
     public function getHumanSizeAttribute(): string
     {
-        $bytes = $this->size;
+        $bytes = $this->size ?? 0;
         $units = ['B', 'KB', 'MB', 'GB', 'TB'];
         $i = 0;
         while ($bytes >= 1024 && $i < 4) {

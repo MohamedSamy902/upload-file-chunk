@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## [v1.0.0] - 2026-08-07
+## [v3.0.0] - 2026-08-07
 
 ### Added
 - **Multi-Source Media Support:** Introduced polymorphic media tracking to seamlessly integrate custom Eloquent models alongside the central file repository.

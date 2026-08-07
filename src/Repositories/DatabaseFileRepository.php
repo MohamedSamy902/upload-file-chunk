@@ -64,14 +64,32 @@ class DatabaseFileRepository implements FileRepositoryInterface
                 \Illuminate\Support\Facades\Storage::disk($file->disk)->delete($file->path);
             }
 
-            // Delete thumbnails
-            $dir = dirname($file->path);
-            $dir = $dir === '.' ? '' : $dir . '/';
-            
-            foreach (array_keys(config('file-upload.thumbnails.sizes', [])) as $sizeName) {
-                $thumbPath = "{$dir}thumb_{$sizeName}_{$file->name}";
-                if (\Illuminate\Support\Facades\Storage::disk($file->disk)->exists($thumbPath)) {
-                    \Illuminate\Support\Facades\Storage::disk($file->disk)->delete($thumbPath);
+            // Delete thumbnails from metadata if available
+            $metadata = is_array($file->metadata) ? $file->metadata : [];
+            if (!empty($metadata['thumbnails']) && is_array($metadata['thumbnails'])) {
+                foreach ($metadata['thumbnails'] as $thumbPath) {
+                    if (is_string($thumbPath) && \Illuminate\Support\Facades\Storage::disk($file->disk)->exists($thumbPath)) {
+                        \Illuminate\Support\Facades\Storage::disk($file->disk)->delete($thumbPath);
+                    }
+                }
+            } else {
+                // Fallback: use config sizes
+                $dir = dirname($file->path);
+                $dir = $dir === '.' ? '' : $dir . '/';
+                $fileName = basename($file->path);
+                $baseName = pathinfo($fileName, PATHINFO_FILENAME);
+                $ext = pathinfo($fileName, PATHINFO_EXTENSION);
+                
+                try {
+                    $thumbnailsConfig = config('file-upload.thumbnails.sizes', []);
+                    foreach (array_keys($thumbnailsConfig) as $sizeName) {
+                        $thumbPath = "{$dir}thumb_{$sizeName}_{$baseName}.{$ext}";
+                        if (\Illuminate\Support\Facades\Storage::disk($file->disk)->exists($thumbPath)) {
+                            \Illuminate\Support\Facades\Storage::disk($file->disk)->delete($thumbPath);
+                        }
+                    }
+                } catch (\Exception $e) {
+                    \Illuminate\Support\Facades\Log::error("Failed to delete fallback thumbnails for [{$file->path}]. Error: " . $e->getMessage());
                 }
             }
 

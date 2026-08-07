@@ -8,58 +8,60 @@ use Illuminate\Console\Command;
 use MohamedSamy902\AdvancedFileUpload\Models\FileUpload;
 use Illuminate\Support\Facades\Storage;
 use Carbon\Carbon;
+use MohamedSamy902\AdvancedFileUpload\Security\BulkDeletionGuard;
 
 class PruneUnusedFiles extends Command
 {
-    protected $signature = 'file-upload:prune-unused {--days=30 : The number of days after which unused files are deleted} {--force : Force hard deletion without confirmation}';
+    protected $signature = 'file-upload:prune-unused {--days=30 : The number of days after which unused files are deleted} {--force : Force hard deletion without confirmation} {--dry-run : Show what would be deleted without actually deleting}';
     protected $description = 'Prune unused file uploads older than the specified number of days.';
 
-    public function handle(): int
+    public function handle(BulkDeletionGuard $guard): int
     {
         $days = (int) $this->option('days');
         $force = $this->option('force');
+        $dryRun = $this->option('dry-run');
         $threshold = Carbon::now()->subDays($days);
 
-        $query = FileUpload::unused()->where('created_at', '<', $threshold);
-        $count = $query->count();
+        $paths = FileUpload::unused()->where('created_at', '<', $threshold)->pluck('path')->toArray();
+        $count = count($paths);
 
         if ($count === 0) {
             $this->info("No unused files older than {$days} days found.");
-            return self::SUCCESS;
+            return 0;
         }
 
-        if (!$force && !$this->confirm("Found {$count} unused files older than {$days} days. Do you want to permanently delete them?")) {
-            $this->info('Operation cancelled.');
-            return self::SUCCESS;
-        }
+        // Preview phase
+        $preview = $guard->preview($paths, 'cli');
 
-        $this->info("Deleting {$count} unused files...");
-        
-        $config = config('file-upload');
-        $deleted = 0;
-
-        $query->chunkById(100, function ($files) use (&$deleted, $config) {
-            foreach ($files as $file) {
-                // Delete physical file
-                if (Storage::disk($file->disk)->exists($file->path)) {
-                    Storage::disk($file->disk)->delete($file->path);
-                }
-
-                // Delete thumbnails if they exist in metadata
-                $thumbnails = $file->metadata['thumbnails'] ?? [];
-                foreach ($thumbnails as $url) {
-                    $relativePath = ltrim(parse_url($url, PHP_URL_PATH), '/');
-                    if (Storage::disk($file->disk)->exists($relativePath)) {
-                        Storage::disk($file->disk)->delete($relativePath);
-                    }
-                }
-
-                $file->forceDelete();
-                $deleted++;
+        if ($dryRun) {
+            $this->info("[DRY RUN] Found {$preview['count']} unused files older than {$days} days.");
+            if ($preview['requires_extra_warning']) {
+                $this->warn("⚠️  WARNING: You are about to delete an unusually large number of files!");
             }
-        });
+            $this->info("Sample files:");
+            foreach ($preview['sample'] as $sample) {
+                $this->line("- {$sample}");
+            }
+            return 0;
+        }
 
-        $this->info("Successfully deleted {$deleted} files.");
-        return self::SUCCESS;
+        if (!$force) {
+            if ($preview['requires_extra_warning']) {
+                $this->warn("⚠️  WARNING: You are about to delete {$preview['count']} files, which exceeds the normal threshold.");
+            }
+            
+            if (!$this->confirm("Found {$preview['count']} unused files older than {$days} days. Do you want to permanently delete them?")) {
+                $this->info('Operation cancelled.');
+                return 0;
+            }
+        }
+
+        $this->info("Deleting {$preview['count']} unused files...");
+        
+        // Execute phase
+        $result = $guard->execute($preview['token'], true); // force hard delete
+        
+        $this->info("Successfully deleted {$result['deleted']} files.");
+        return 0;
     }
 }

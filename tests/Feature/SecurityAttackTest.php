@@ -215,6 +215,19 @@ class SecurityAttackTest extends TestCase
     }
 
     /** @test */
+    public function attack_oversized_svg_is_rejected_before_parsing(): void
+    {
+        $this->expectException(\Exception::class);
+        $this->expectExceptionMessageMatches('/SVG file exceeds the maximum allowed size/');
+
+        // Fake an SVG file larger than 2MB (2049 KB)
+        $file = UploadedFile::fake()->create('bomb.svg', 2049, 'image/svg+xml');
+        $this->service->upload($file, [
+            'validation_rules' => ['file' => 'required|file|max:5000'], // validation passes, but package restricts SVG parse
+        ]);
+    }
+
+    /** @test */
     public function attack_oversized_url_download_is_rejected(): void
     {
         $this->expectException(\Exception::class);

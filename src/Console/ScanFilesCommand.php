@@ -29,8 +29,8 @@ class ScanFilesCommand extends Command
      */
     public function handle(FileRepositoryInterface $repository)
     {
-        if (!$repository instanceof DiskFileRepository) {
-            $this->warn('This command is only useful when database tracking is disabled (Disk-based Mode).');
+        if (!($repository instanceof DiskFileRepository) && !($repository instanceof \MohamedSamy902\AdvancedFileUpload\Repositories\MultiSourceFileRepository)) {
+            $this->warn('This command is only useful when using Disk or Multi-Source repositories.');
             return;
         }
 

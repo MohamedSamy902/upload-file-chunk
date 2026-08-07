@@ -20,10 +20,10 @@ class FileUsageScanner
      *
      * @return array<string>
      */
-    public function getAllUsedPaths(): array
+    public function getAllUsedPaths(): \Generator
     {
-        $usedPaths = [];
         $models = $this->modelScanner->getModelsWithUploads(app_path('Models'));
+        $seen = [];
 
         foreach ($models as $class) {
             $instance = new $class;
@@ -34,7 +34,6 @@ class FileUsageScanner
                 if ($key === 'tables') continue;
                 
                 if (is_int($key) && is_string($value)) {
-                    // Indexed array: ['image'] -> 'image' => ''
                     $columns[$value] = '';
                 } else {
                     $columns[$key] = $value;
@@ -43,7 +42,6 @@ class FileUsageScanner
             
             if (!empty($columns)) {
                 $query = $class::query();
-                // Optionally include soft deleted if configured (skipped here for simplicity, can be added via config)
 
                 foreach ($query->cursor() as $row) {
                     foreach ($columns as $column => $resolver) {
@@ -52,16 +50,15 @@ class FileUsageScanner
                             continue;
                         }
 
-                        // Resolve path
                         $path = $this->resolvePath($value, $row, $resolver);
-                        if ($path) {
-                            $usedPaths[] = $path;
+                        if ($path && !isset($seen[$path])) {
+                            $seen[$path] = true;
+                            yield $path;
                         }
                     }
                 }
             }
 
-            // Extract raw pivot tables defined in this model
             if (isset($uploadableFiles['tables']) && is_array($uploadableFiles['tables'])) {
                 foreach ($uploadableFiles['tables'] as $table => $tableConfig) {
                     foreach ($tableConfig as $column => $resolver) {
@@ -71,16 +68,15 @@ class FileUsageScanner
                                 continue;
                             }
                             $path = $this->resolvePath($value, $row, $resolver);
-                            if ($path) {
-                                $usedPaths[] = $path;
+                            if ($path && !isset($seen[$path])) {
+                                $seen[$path] = true;
+                                yield $path;
                             }
                         }
                     }
                 }
             }
         }
-
-        return array_unique($usedPaths);
     }
 
     protected function resolvePath(mixed $value, mixed $row, mixed $resolver): ?string

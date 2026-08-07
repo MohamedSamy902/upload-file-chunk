@@ -71,6 +71,9 @@ class AdvancedFileUploadServiceProvider extends ServiceProvider
                 \MohamedSamy902\AdvancedFileUpload\Console\Commands\PruneUnusedFiles::class,
                 \MohamedSamy902\AdvancedFileUpload\Console\Commands\PruneExpiredSessions::class,
                 \MohamedSamy902\AdvancedFileUpload\Console\ScanFilesCommand::class,
+                \MohamedSamy902\AdvancedFileUpload\Console\Commands\DiscoverModelsCommand::class,
+                \MohamedSamy902\AdvancedFileUpload\Console\Commands\RegenerateThumbnails::class,
+                \MohamedSamy902\AdvancedFileUpload\Console\Commands\ImportOrphans::class,
             ]);
         }
 
@@ -93,6 +96,8 @@ class AdvancedFileUploadServiceProvider extends ServiceProvider
      */
     private function registerInfrastructure(): void
     {
+        $this->app->singleton(\MohamedSamy902\AdvancedFileUpload\Services\MediaSourceManager::class);
+
         $this->app->singleton(MimeTypeResolver::class);
 
         $this->app->singleton(SsrfValidatorContract::class, SsrfValidator::class);
@@ -109,7 +114,7 @@ class AdvancedFileUploadServiceProvider extends ServiceProvider
     {
         $this->app->singleton(\MohamedSamy902\AdvancedFileUpload\Contracts\FileRepositoryInterface::class, function ($app) {
             if (config('file-upload.database.enabled', true)) {
-                return $app->make(\MohamedSamy902\AdvancedFileUpload\Repositories\DatabaseFileRepository::class);
+                return $app->make(\MohamedSamy902\AdvancedFileUpload\Repositories\MultiSourceFileRepository::class);
             }
             return $app->make(\MohamedSamy902\AdvancedFileUpload\Repositories\DiskFileRepository::class);
         });

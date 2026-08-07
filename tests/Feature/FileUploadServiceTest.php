@@ -459,6 +459,32 @@ class FileUploadServiceTest extends TestCase
         $this->service->delete('uploads/nonexistent/ghost.jpg');
     }
 
+    public function test_deletes_thumbnails_even_if_thumbnails_disabled(): void
+    {
+        $this->app['config']->set('file-upload.database.enabled', false);
+        $this->app['config']->set('file-upload.thumbnails.enabled', true);
+
+        $file = UploadedFile::fake()->image('test.jpg', 600, 600);
+        $result = $this->service->upload($file, ['folder_name' => 'uploads']);
+        
+        $this->assertTrue($result->status);
+        
+        // Assert they exist
+        Storage::disk('public')->assertExists($result->path);
+        
+        Storage::disk('public')->assertExists(dirname($result->path) . '/thumb_small_' . basename($result->path));
+
+        // Now disable thumbnails in config
+        $this->app['config']->set('file-upload.thumbnails.enabled', false);
+
+        // Delete the file
+        $this->service->delete($result->path);
+
+        // Both original and thumbnail should be deleted
+        Storage::disk('public')->assertMissing($result->path);
+        Storage::disk('public')->assertMissing(dirname($result->path) . '/thumb_small_' . basename($result->path));
+    }
+
     public function test_delete_without_database_requires_string_path(): void
     {
         $this->expectException(Exception::class);
@@ -552,4 +578,5 @@ class FileUploadServiceTest extends TestCase
         $this->assertFalse($results[1]['status']);
         $this->assertArrayHasKey('error', $results[1]);
     }
+
 }
