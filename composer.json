@@ -25,7 +25,6 @@
     "suggest": {
         "league/flysystem-aws-s3-v3": "Required for Amazon S3 storage: ^3.0",
         "spatie/laravel-google-cloud-storage": "Required for Google Cloud Storage: ^2.0",
-        "pion/laravel-chunk-upload": "Required for legacy chunked upload via HTTP Request: ^1.5",
         "spatie/image-optimizer": "Optional image optimization pipeline: ^1.7"
     },
     "require-dev": {

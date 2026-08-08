@@ -230,22 +230,44 @@ class FileUploadService implements FileUploadContract
     ): UploadResult|array {
         $fieldName = $options['field_name'] ?? 'file';
 
-        // Chunked upload via pion/laravel-chunk-upload is optional.
-        // When the package is not installed, Request-based chunked uploads fall through
-        // to normal single/multi-file processing.
-        if (
-            class_exists('Pion\Laravel\ChunkUpload\Receiver\FileReceiver')
-            && class_exists('Pion\Laravel\ChunkUpload\Handler\HandlerFactory')
-        ) {
-            $receiver = new \Pion\Laravel\ChunkUpload\Receiver\FileReceiver(
-                $fieldName,
-                $request,
-                \Pion\Laravel\ChunkUpload\Handler\HandlerFactory::classFromRequest($request),
-            );
-
-            if ($receiver->isUploaded()) {
-                return $this->handleChunkedReceiver($receiver, $storagePath, $disk, $options, $customRules);
+        // Check if this is a chunked upload from our JS client
+        if ($request->has(['chunkNumber', 'totalChunks', 'originalName'])) {
+            $chunkIndex   = (int) $request->input('chunkNumber') - 1; // 0-based index
+            $totalChunks  = (int) $request->input('totalChunks');
+            $originalName = (string) $request->input('originalName');
+            $sessionId    = $request->input('sessionId');
+            
+            $file = $request->file($fieldName);
+            if (!$file instanceof UploadedFile || !$file->isValid()) {
+                throw new RuntimeException('Chunk file is invalid or missing.');
             }
+
+            $resumable = app(ResumableUploadService::class);
+            
+            if (empty($sessionId)) {
+                $session = $resumable->startSession(
+                    $originalName,
+                    $file->getMimeType() ?? 'application/octet-stream',
+                    $file->getSize() * $totalChunks, // approx total size
+                    $totalChunks,
+                    $disk,
+                    trim($storagePath, '/')
+                );
+                $sessionId = $session->session_id;
+            }
+
+            $progress = $resumable->uploadChunk($sessionId, $chunkIndex, $file);
+            
+            if (empty($progress['missing'])) {
+                return $resumable->completeSession($sessionId, $options);
+            }
+            
+            return [
+                'status'    => true,
+                'sessionId' => $sessionId,
+                'done'      => ($progress['received'] / $progress['total']) * 100,
+                'missing'   => $progress['missing']
+            ];
         }
 
         $files = $request->file('files') ?? $request->file($fieldName);
@@ -267,40 +289,7 @@ class FileUploadService implements FileUploadContract
         return $this->storageManager->store($file, $storagePath, $disk, $options);
     }
 
-    /**
-     * Processes a chunked upload receiver from pion/laravel-chunk-upload.
-     *
-     * Returns a JSON progress response for incomplete chunks or a typed
-     * UploadResult when the final chunk completes the file.
-     *
-     * @param object $receiver A FileReceiver instance (type-erased to avoid hard dependency)
-     * @param string $storagePath
-     * @param string $disk
-     * @param array  $options
-     * @param array  $customRules
-     * @return UploadResult|\Illuminate\Http\JsonResponse
-     */
-    private function handleChunkedReceiver(
-        object $receiver,
-        string $storagePath,
-        string $disk,
-        array  $options,
-        array  $customRules,
-    ): UploadResult|\Illuminate\Http\JsonResponse {
-        $save = $receiver->receive();
 
-        if ($save->isFinished()) {
-            $file = $save->getFile();
-            $this->enforceQuota($file);
-            $this->fileValidator->validate($file, $file->getMimeType() ?? '', 'file', $customRules);
-            return $this->storageManager->store($file, $storagePath, $disk, $options);
-        }
-
-        return response()->json([
-            'done'   => $save->handler()->getPercentageDone(),
-            'status' => true,
-        ]);
-    }
 
     /**
      * Handles a direct UploadedFile or array of UploadedFiles passed by the caller.

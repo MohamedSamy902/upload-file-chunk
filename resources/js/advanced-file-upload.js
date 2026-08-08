@@ -9,6 +9,7 @@ document.addEventListener('DOMContentLoaded', function () {
         const CHUNK_SIZE = options.chunkSize || 5 * 1024 * 1024;
         const totalChunks = Math.ceil(file.size / CHUNK_SIZE);
         let currentChunk = 0;
+        let sessionId = null;
         const progressBar = document.getElementById(options.progressBarId || 'afu-progress-bar-inner');
         const statusDiv = document.getElementById(options.statusId || 'afu-status');
         function sendChunk(start) {
@@ -19,6 +20,9 @@ document.addEventListener('DOMContentLoaded', function () {
             formData.append('chunkNumber', currentChunk + 1);
             formData.append('totalChunks', totalChunks);
             formData.append('originalName', file.name);
+            if (sessionId) {
+                formData.append('sessionId', sessionId);
+            }
             const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
             const xhr = new XMLHttpRequest();
             xhr.open('POST', options.uploadUrl || '/upload', true);
@@ -27,6 +31,13 @@ document.addEventListener('DOMContentLoaded', function () {
             }
             xhr.onload = function () {
                 if (xhr.status === 200) {
+                    try {
+                        const resp = JSON.parse(xhr.responseText);
+                        if (resp.sessionId) {
+                            sessionId = resp.sessionId;
+                        }
+                    } catch (e) {}
+                    
                     currentChunk++;
                     const percent = Math.floor((currentChunk / totalChunks) * 100);
                     if (progressBar) progressBar.style.width = percent + '%';
