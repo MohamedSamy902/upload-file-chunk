@@ -23,7 +23,7 @@ class UploadResultTest extends TestCase
             type:          'image',
             size:          204800,
             thumbnailUrls: ['small' => 'https://example.com/thumb_small.webp'],
-            databaseId:    42,
+            id:    42,
         );
     }
 

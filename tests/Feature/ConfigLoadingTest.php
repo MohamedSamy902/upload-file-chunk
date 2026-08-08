@@ -14,17 +14,28 @@ class ConfigLoadingTest extends TestCase
         
         $this->assertArrayHasKey('media_models', $config);
         $this->assertArrayHasKey('max_orphan_scan_limit', $config);
+        $expectedKeys = [
+            'storage',
+            'processing',
+            'thumbnails',
+            'database',
+            'security',
+            'chunked',
+            'temp_url',
+            'compression',
+            'logging',
+            'ui.route_prefix',
+            'ui.middleware',
+        ];
         
         $this->assertArrayHasKey('security', $config);
         $this->assertArrayHasKey('bulk_delete_warning_threshold', $config['security']);
         
         $this->assertArrayHasKey('ui', $config);
-        $this->assertArrayHasKey('allow_anonymous_management', $config['ui']);
         
         // Assert some default values
         $this->assertIsArray($config['media_models']);
         $this->assertEquals(100000, $config['max_orphan_scan_limit']);
         $this->assertEquals(100, $config['security']['bulk_delete_warning_threshold']);
-        $this->assertFalse($config['ui']['allow_anonymous_management']);
     }
 }

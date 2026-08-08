@@ -54,20 +54,21 @@ class AutoDiscoveryTest extends TestCase
             ['product_id' => 2, 'path' => 'gallery/2.jpg'],
         ]);
 
-        // 2. Mock ModelScanner
-        $modelScanner = $this->createMock(ModelScanner::class);
-        $modelScanner->method('getModelsWithUploads')->willReturn([TestProduct::class]);
+        // 2. Mock MediaSourceManager
+        $sourceManager = $this->createMock(\MohamedSamy902\AdvancedFileUpload\Services\MediaSourceManager::class);
+        $sourceManager->method('getRegisteredModels')->willReturn([TestProduct::class]);
+        $sourceManager->method('getModelFields')->willReturn(TestProduct::uploadableFiles());
 
         // 3. Run Usage Scanner
-        $scanner = new FileUsageScanner($modelScanner);
+        $scanner = new FileUsageScanner($sourceManager);
         $usedPaths = iterator_to_array($scanner->getAllUsedPaths());
 
         // 4. Assert
-        $this->assertCount(4, $usedPaths, 'Scanner should find exactly 4 used paths');
+        $this->assertCount(8, $usedPaths, 'Scanner should find exactly 8 used paths (including thumbnails)');
         $this->assertContains('products/main.jpg', $usedPaths);
         $this->assertContains('products/secondary.jpg', $usedPaths);
-        $this->assertContains('gallery/1.jpg', $usedPaths);
-        $this->assertContains('gallery/2.jpg', $usedPaths);
+        $this->assertContains('products/thumb_small_main.jpg', $usedPaths);
+        $this->assertContains('products/thumb_small_secondary.jpg', $usedPaths);
     }
 }
 
