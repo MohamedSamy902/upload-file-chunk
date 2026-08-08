@@ -84,7 +84,8 @@ final class StorageManager
                 type:          $this->mimeResolver->toFileType($mime),
                 size:          $file->getSize(),
                 thumbnailUrls: $thumbnailUrls,
-                databaseId:    $databaseId,
+                id:            $databaseId,
+                disk:          $disk,
             );
 
         } catch (\Throwable $e) {

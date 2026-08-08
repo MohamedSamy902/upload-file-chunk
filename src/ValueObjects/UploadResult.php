@@ -22,7 +22,8 @@ readonly class UploadResult implements ArrayAccess, JsonSerializable
         public string  $type,
         public ?int    $size,
         public array   $thumbnailUrls = [],
-        public ?int    $databaseId    = null,
+        public ?int    $id            = null,
+        public string  $disk          = 'public',
     ) {}
 
     // -------------------------------------------------------------------------
@@ -45,7 +46,9 @@ readonly class UploadResult implements ArrayAccess, JsonSerializable
             'type'           => $this->type,
             'size'           => $this->size,
             'thumbnail_urls' => $this->thumbnailUrls,
-            'database_id'    => $this->databaseId,
+            'id'             => $this->id,
+            'database_id'    => $this->id,
+            'disk'           => $this->disk,
         ];
     }
 
@@ -95,5 +98,21 @@ readonly class UploadResult implements ArrayAccess, JsonSerializable
     public function offsetUnset(mixed $offset): void
     {
         // Value object is immutable — silently ignore unsets.
+    }
+
+    public function __get(string $name): mixed
+    {
+        if ($name === 'databaseId') {
+            return $this->id;
+        }
+
+        $trace = debug_backtrace();
+        trigger_error(
+            'Undefined property via __get(): ' . $name .
+            ' in ' . $trace[0]['file'] .
+            ' on line ' . $trace[0]['line'],
+            E_USER_NOTICE
+        );
+        return null;
     }
 }
