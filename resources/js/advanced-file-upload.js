@@ -3,7 +3,7 @@ document.addEventListener('DOMContentLoaded', function () {
         const fileInput = document.getElementById(options.inputId || 'afu-fileInput');
         const file = fileInput.files[0];
         if (!file) {
-            alert('اختر ملف أولاً');
+            alert('Please select a file first.');
             return;
         }
         const CHUNK_SIZE = options.chunkSize || 5 * 1024 * 1024;
@@ -30,18 +30,18 @@ document.addEventListener('DOMContentLoaded', function () {
                     currentChunk++;
                     const percent = Math.floor((currentChunk / totalChunks) * 100);
                     if (progressBar) progressBar.style.width = percent + '%';
-                    if (statusDiv) statusDiv.innerText = `تم رفع ${currentChunk} من ${totalChunks} جزء`;
+                    if (statusDiv) statusDiv.innerText = `Uploaded ${currentChunk} of ${totalChunks} chunks`;
                     if (currentChunk < totalChunks) {
                         sendChunk(currentChunk * CHUNK_SIZE);
                     } else {
-                        if (statusDiv) statusDiv.innerText = 'تم رفع الملف بالكامل!';
+                        if (statusDiv) statusDiv.innerText = 'Upload completed successfully!';
                     }
                 } else {
-                    if (statusDiv) statusDiv.innerText = 'حدث خطأ أثناء الرفع!';
+                    if (statusDiv) statusDiv.innerText = 'An error occurred during upload!';
                 }
             };
             xhr.onerror = function () {
-                if (statusDiv) statusDiv.innerText = 'حدث خطأ في الاتصال!';
+                if (statusDiv) statusDiv.innerText = 'Connection error occurred!';
             };
             xhr.send(formData);
         }
