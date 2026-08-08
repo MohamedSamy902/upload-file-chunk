@@ -233,8 +233,6 @@ return [
         // Middleware applied to all dashboard routes
         // Add 'auth' to require login, or a custom middleware like 'admin'
         'middleware'   => ['web'],
-        // Allow anonymous users to view/manage media via the Dashboard (not recommended for production)
-        'allow_anonymous_management' => env('FILE_UPLOAD_UI_ANONYMOUS', false),
     ],
 
 ];

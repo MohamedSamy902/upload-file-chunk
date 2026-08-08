@@ -169,7 +169,6 @@ Contains standard Laravel validation strings mapped to file types (`image`, `vid
 |-----|------|---------|-------------|
 | `ui.route_prefix` | string | `'advanced-file-upload'`| Base URL for the Media Manager Dashboard. |
 | `ui.middleware` | array | `['web']` | **CRITICAL:** Add `'auth'` to protect the dashboard! |
-| `ui.allow_anonymous_management`| boolean | `false` | Unsafe for production. Do not enable unless required. |
 
 ---
 
