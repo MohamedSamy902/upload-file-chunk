@@ -51,7 +51,7 @@ class AdvancedFileUploadServiceProvider extends ServiceProvider
         // Config is always publishable
         $this->publishes([
             __DIR__ . '/../config/file-upload.php' => config_path('file-upload.php'),
-        ], 'config');
+        ], 'advanced-file-upload-config');
 
         // Assets are always publishable (not gated by runningInConsole)
         $this->publishes([
@@ -81,6 +81,8 @@ class AdvancedFileUploadServiceProvider extends ServiceProvider
             __DIR__ . '/../resources/views/advanced-file-upload',
             'advanced-file-upload'
         );
+
+        $this->loadMigrationsFrom(__DIR__ . '/../database/migrations');
 
         // Load the dashboard UI routes
         if (file_exists(__DIR__ . '/../routes/web.php')) {
