@@ -2,13 +2,13 @@
 
 declare(strict_types=1);
 
-namespace MohamedSamy902\AdvancedFileUpload\Tests\Feature;
+namespace MohamedSamy902\LaravelMediaVault\Tests\Feature;
 
-use MohamedSamy902\AdvancedFileUpload\Exceptions\SsrfException;
-use MohamedSamy902\AdvancedFileUpload\Security\SsrfValidator;
-use MohamedSamy902\AdvancedFileUpload\Services\FileUploadService;
-use MohamedSamy902\AdvancedFileUpload\Tests\TestCase;
-use MohamedSamy902\AdvancedFileUpload\ValueObjects\UploadResult;
+use MohamedSamy902\LaravelMediaVault\Exceptions\SsrfException;
+use MohamedSamy902\LaravelMediaVault\Security\SsrfValidator;
+use MohamedSamy902\LaravelMediaVault\Services\MediaVaultService;
+use MohamedSamy902\LaravelMediaVault\Tests\TestCase;
+use MohamedSamy902\LaravelMediaVault\ValueObjects\UploadResult;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
@@ -22,8 +22,8 @@ use Illuminate\Support\Facades\Storage;
  */
 class SecurityAttackTest extends TestCase
 {
-    private FileUploadService $service;     // no-op SSRF for file-type tests
-    private FileUploadService $ssrfService; // real SSRF validator for URL attack tests
+    private MediaVaultService $service;     // no-op SSRF for file-type tests
+    private MediaVaultService $ssrfService; // real SSRF validator for URL attack tests
 
     protected function setUp(): void
     {
@@ -117,7 +117,7 @@ class SecurityAttackTest extends TestCase
     /** @test */
     public function attack_ssrf_domain_not_in_allowlist_is_blocked(): void
     {
-        $this->app['config']->set('file-upload.url_upload.allowed_domains', ['cdn.myapp.com']);
+        $this->app['config']->set('media-vault.url_upload.allowed_domains', ['cdn.myapp.com']);
         $this->expectException(SsrfException::class);
         $this->expectExceptionMessageMatches('/allowlist/i');
 
@@ -209,7 +209,7 @@ class SecurityAttackTest extends TestCase
     {
         $this->expectException(\Exception::class);
 
-        $this->app['config']->set('file-upload.validation.custom_fields.file', 'required|file|max:1');
+        $this->app['config']->set('media-vault.validation.custom_fields.file', 'required|file|max:1');
         $file = UploadedFile::fake()->create('bomb.pdf', 10240, 'application/pdf');
         $this->service->upload($file);
     }
@@ -232,7 +232,7 @@ class SecurityAttackTest extends TestCase
     {
         $this->expectException(\Exception::class);
 
-        $this->app['config']->set('file-upload.url_upload.max_size_bytes', 500);
+        $this->app['config']->set('media-vault.url_upload.max_size_bytes', 500);
 
         Http::fake([
             'https://cdn.example.com/huge.jpg' => Http::response(
@@ -291,14 +291,14 @@ class SecurityAttackTest extends TestCase
     public function attack_delete_nonexistent_path_throws_clearly(): void
     {
         $this->expectException(\Exception::class);
-        $this->app['config']->set('file-upload.database.enabled', false);
+        $this->app['config']->set('media-vault.database.enabled', false);
         $this->service->delete('uploads/does/not/exist/file.pdf');
     }
 
     /** @test */
     public function attack_numeric_delete_without_db_throws_clear_message(): void
     {
-        $this->app['config']->set('file-upload.database.enabled', false);
+        $this->app['config']->set('media-vault.database.enabled', false);
 
         try {
             $this->service->delete(99999);

@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace MohamedSamy902\AdvancedFileUpload\Tests\Benchmarks;
+namespace MohamedSamy902\LaravelMediaVault\Tests\Benchmarks;
 
-use MohamedSamy902\AdvancedFileUpload\Services\FileUploadService;
-use MohamedSamy902\AdvancedFileUpload\Tests\TestCase;
-use MohamedSamy902\AdvancedFileUpload\ValueObjects\UploadResult;
+use MohamedSamy902\LaravelMediaVault\Services\MediaVaultService;
+use MohamedSamy902\LaravelMediaVault\Tests\TestCase;
+use MohamedSamy902\LaravelMediaVault\ValueObjects\UploadResult;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 
@@ -18,7 +18,7 @@ use Illuminate\Support\Facades\Storage;
  */
 class PerformanceTest extends TestCase
 {
-    private FileUploadService $service;
+    private MediaVaultService $service;
 
     protected function setUp(): void
     {
@@ -252,8 +252,8 @@ class PerformanceTest extends TestCase
     /** @test */
     public function correctness_cdn_url_rewriting_is_applied_consistently(): void
     {
-        $this->app['config']->set('file-upload.storage.cdn.enabled', true);
-        $this->app['config']->set('file-upload.storage.cdn.url', 'https://cdn.myapp.com');
+        $this->app['config']->set('media-vault.storage.cdn.enabled', true);
+        $this->app['config']->set('media-vault.storage.cdn.url', 'https://cdn.myapp.com');
 
         $files = [];
         for ($i = 0; $i < 5; $i++) {
@@ -311,7 +311,7 @@ class PerformanceTest extends TestCase
     /** @test */
     public function correctness_delete_removes_file_from_storage(): void
     {
-        $this->app['config']->set('file-upload.database.enabled', false);
+        $this->app['config']->set('media-vault.database.enabled', false);
 
         $file   = UploadedFile::fake()->create('to-delete.pdf', 50, 'application/pdf');
         $result = $this->service->upload($file, [

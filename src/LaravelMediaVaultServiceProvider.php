@@ -2,22 +2,27 @@
 
 declare(strict_types=1);
 
-namespace MohamedSamy902\AdvancedFileUpload;
+namespace MohamedSamy902\LaravelMediaVault;
 
 use Illuminate\Support\ServiceProvider;
-use MohamedSamy902\AdvancedFileUpload\Contracts\FileUploadContract;
-use MohamedSamy902\AdvancedFileUpload\Contracts\ImageProcessorContract;
-use MohamedSamy902\AdvancedFileUpload\Contracts\QuotaManagerContract;
-use MohamedSamy902\AdvancedFileUpload\Contracts\SsrfValidatorContract;
-use MohamedSamy902\AdvancedFileUpload\Security\SsrfValidator;
-use MohamedSamy902\AdvancedFileUpload\Services\FileUploadService;
-use MohamedSamy902\AdvancedFileUpload\Services\FileValidator;
-use MohamedSamy902\AdvancedFileUpload\Services\ImageProcessor;
-use MohamedSamy902\AdvancedFileUpload\Services\MimeTypeResolver;
-use MohamedSamy902\AdvancedFileUpload\Services\QuotaManager;
-use MohamedSamy902\AdvancedFileUpload\Services\ResumableUploadService;
-use MohamedSamy902\AdvancedFileUpload\Services\StorageManager;
-use MohamedSamy902\AdvancedFileUpload\Services\UrlDownloader;
+use MohamedSamy902\LaravelMediaVault\Contracts\MediaVaultContract;
+use MohamedSamy902\LaravelMediaVault\Contracts\ImageProcessorContract;
+use MohamedSamy902\LaravelMediaVault\Contracts\QuotaManagerContract;
+use MohamedSamy902\LaravelMediaVault\Contracts\SsrfValidatorContract;
+use MohamedSamy902\LaravelMediaVault\Security\SsrfValidator;
+use MohamedSamy902\LaravelMediaVault\Services\MediaVaultService;
+use MohamedSamy902\LaravelMediaVault\Services\FileValidator;
+use MohamedSamy902\LaravelMediaVault\Services\ImageProcessor;
+use MohamedSamy902\LaravelMediaVault\Services\MimeTypeResolver;
+use MohamedSamy902\LaravelMediaVault\Services\QuotaManager;
+use MohamedSamy902\LaravelMediaVault\Services\ResumableUploadService;
+use MohamedSamy902\LaravelMediaVault\Services\StorageManager;
+use MohamedSamy902\LaravelMediaVault\Services\UrlDownloader;
+
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\RateLimiter;
+use MohamedSamy902\LaravelMediaVault\Security\VirusScanner;
 
 /**
  * Registers and bootstraps the Advanced File Upload package services.
@@ -26,7 +31,7 @@ use MohamedSamy902\AdvancedFileUpload\Services\UrlDownloader;
  * application code can override any implementation by rebinding the
  * contract in the application's own service provider.
  */
-class AdvancedFileUploadServiceProvider extends ServiceProvider
+class LaravelMediaVaultServiceProvider extends ServiceProvider
 {
     /**
      * Registers all package bindings into the service container.
@@ -36,7 +41,7 @@ class AdvancedFileUploadServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        $this->mergeConfigFrom(__DIR__ . '/../config/file-upload.php', 'file-upload');
+        $this->mergeConfigFrom(__DIR__ . '/../config/media-vault.php', 'media-vault');
 
         $this->registerInfrastructure();
         $this->registerServices();
@@ -48,38 +53,39 @@ class AdvancedFileUploadServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        $this->configureRateLimiting();
         // Config is always publishable
         $this->publishes([
-            __DIR__ . '/../config/file-upload.php' => config_path('file-upload.php'),
-        ], 'advanced-file-upload-config');
+            __DIR__ . '/../config/media-vault.php' => config_path('media-vault.php'),
+        ], 'media-vault-config');
 
         // Assets are always publishable (not gated by runningInConsole)
         $this->publishes([
-            __DIR__ . '/../resources/js/advanced-file-upload.js'   => public_path('vendor/advanced-file-upload/advanced-file-upload.js'),
-            __DIR__ . '/../resources/css/advanced-file-upload.css' => public_path('vendor/advanced-file-upload/advanced-file-upload.css'),
+            __DIR__ . '/../resources/js/media-vault.js'   => public_path('vendor/media-vault/media-vault.js'),
+            __DIR__ . '/../resources/css/media-vault.css' => public_path('vendor/media-vault/media-vault.css'),
         ], 'assets');
 
         // Views are always publishable
         $this->publishes([
-            __DIR__ . '/../resources/views/advanced-file-upload' =>
-                resource_path('views/vendor/advanced-file-upload'),
+            __DIR__ . '/../resources/views/media-vault' =>
+                resource_path('views/vendor/media-vault'),
         ], 'views');
 
         if ($this->app->runningInConsole()) {
             $this->publishMigrations();
             $this->commands([
-                \MohamedSamy902\AdvancedFileUpload\Console\Commands\PruneUnusedFiles::class,
-                \MohamedSamy902\AdvancedFileUpload\Console\Commands\PruneExpiredSessions::class,
-                \MohamedSamy902\AdvancedFileUpload\Console\ScanFilesCommand::class,
-                \MohamedSamy902\AdvancedFileUpload\Console\Commands\DiscoverModelsCommand::class,
-                \MohamedSamy902\AdvancedFileUpload\Console\Commands\RegenerateThumbnails::class,
-                \MohamedSamy902\AdvancedFileUpload\Console\Commands\ImportOrphans::class,
+                \MohamedSamy902\LaravelMediaVault\Console\Commands\PruneUnusedFiles::class,
+                \MohamedSamy902\LaravelMediaVault\Console\Commands\PruneExpiredSessions::class,
+                \MohamedSamy902\LaravelMediaVault\Console\Commands\ScanFilesCommand::class,
+                \MohamedSamy902\LaravelMediaVault\Console\Commands\DiscoverModelsCommand::class,
+                \MohamedSamy902\LaravelMediaVault\Console\Commands\RegenerateThumbnails::class,
+                \MohamedSamy902\LaravelMediaVault\Console\Commands\ImportOrphans::class,
             ]);
         }
 
         $this->loadViewsFrom(
-            __DIR__ . '/../resources/views/advanced-file-upload',
-            'advanced-file-upload'
+            __DIR__ . '/../resources/views/media-vault',
+            'media-vault'
         );
 
         $this->loadMigrationsFrom(__DIR__ . '/../database/migrations');
@@ -98,7 +104,7 @@ class AdvancedFileUploadServiceProvider extends ServiceProvider
      */
     private function registerInfrastructure(): void
     {
-        $this->app->singleton(\MohamedSamy902\AdvancedFileUpload\Services\MediaSourceManager::class);
+        $this->app->singleton(\MohamedSamy902\LaravelMediaVault\Services\MediaSourceManager::class);
 
         $this->app->singleton(MimeTypeResolver::class);
 
@@ -114,11 +120,11 @@ class AdvancedFileUploadServiceProvider extends ServiceProvider
      */
     private function registerServices(): void
     {
-        $this->app->singleton(\MohamedSamy902\AdvancedFileUpload\Contracts\FileRepositoryInterface::class, function ($app) {
-            if (config('file-upload.database.enabled', true)) {
-                return $app->make(\MohamedSamy902\AdvancedFileUpload\Repositories\MultiSourceFileRepository::class);
+        $this->app->singleton(\MohamedSamy902\LaravelMediaVault\Contracts\FileRepositoryContract::class, function ($app) {
+            if (config('media-vault.database.enabled', true)) {
+                return $app->make(\MohamedSamy902\LaravelMediaVault\Repositories\MultiSourceFileRepository::class);
             }
-            return $app->make(\MohamedSamy902\AdvancedFileUpload\Repositories\DiskFileRepository::class);
+            return $app->make(\MohamedSamy902\LaravelMediaVault\Repositories\DiskFileRepository::class);
         });
 
         $this->app->singleton(FileValidator::class);
@@ -135,30 +141,57 @@ class AdvancedFileUploadServiceProvider extends ServiceProvider
         ));
 
         $this->app->singleton(QuotaManagerContract::class, QuotaManager::class);
+        $this->app->singleton(VirusScanner::class);
 
         $this->app->singleton(ResumableUploadService::class, fn ($app) => new ResumableUploadService(
             storageManager: $app->make(StorageManager::class),
             fileValidator:  $app->make(FileValidator::class),
-            mimeResolver:   $app->make(MimeTypeResolver::class),
         ));
     }
 
     /**
-     * Registers the top-level FileUploadService orchestrator and its contract alias.
+     * Registers the top-level MediaVaultService orchestrator and its contract alias.
      *
      * The service is bound as a singleton since all its dependencies are
      * themselves singletons and it holds no mutable state.
      */
     private function registerOrchestrator(): void
     {
-        $this->app->singleton(FileUploadService::class, fn ($app) => new FileUploadService(
+        $this->app->singleton(MediaVaultService::class, fn ($app) => new MediaVaultService(
             urlDownloader: $app->make(UrlDownloader::class),
             fileValidator: $app->make(FileValidator::class),
             storageManager: $app->make(StorageManager::class),
             quotaManager:  $app->make(QuotaManagerContract::class),
+            virusScanner:  $app->make(VirusScanner::class),
         ));
 
-        $this->app->bind(FileUploadContract::class, FileUploadService::class);
+        $this->app->bind(MediaVaultContract::class, MediaVaultService::class);
+    }
+
+    /**
+     * Configures the rate limiter for package API endpoints.
+     */
+    private function configureRateLimiting(): void
+    {
+        RateLimiter::for('media-vault-api', function (Request $request) {
+            $config = config('media-vault.security.rate_limit', []);
+
+            if (!($config['enabled'] ?? false)) {
+                return Limit::none();
+            }
+
+            $maxUploads = (int) ($config['max_uploads'] ?? 60);
+            $perMinutes = (int) ($config['per_minutes'] ?? 1);
+
+            return Limit::perMinutes($perMinutes, $maxUploads)
+                ->by($request->ip() ?: 'anonymous')
+                ->response(function () {
+                    return response()->json([
+                        'status'  => false,
+                        'message' => 'Too Many Requests. Rate limit exceeded for file operations.',
+                    ], 429);
+                });
+        });
     }
 
     /**
@@ -176,6 +209,6 @@ class AdvancedFileUploadServiceProvider extends ServiceProvider
                 database_path("migrations/{$timestamp}_01_create_file_uploads_table.php"),
             __DIR__ . '/../database/migrations/create_upload_sessions_table.php' =>
                 database_path("migrations/{$timestamp}_02_create_upload_sessions_table.php"),
-        ], 'migrations');
+        ], 'media-vault-migrations');
     }
 }

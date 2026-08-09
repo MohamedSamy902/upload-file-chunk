@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-namespace MohamedSamy902\AdvancedFileUpload\Sources;
+namespace MohamedSamy902\LaravelMediaVault\Sources;
 
 use Illuminate\Pagination\LengthAwarePaginator;
-use MohamedSamy902\AdvancedFileUpload\Contracts\MediaSourceContract;
-use MohamedSamy902\AdvancedFileUpload\Repositories\DatabaseFileRepository;
-use MohamedSamy902\AdvancedFileUpload\Models\FileUpload;
+use MohamedSamy902\LaravelMediaVault\Contracts\MediaSourceContract;
+use MohamedSamy902\LaravelMediaVault\Repositories\DatabaseFileRepository;
+use MohamedSamy902\LaravelMediaVault\Models\FileUpload;
 
 class CentralMediaSource implements MediaSourceContract
 {
@@ -20,6 +20,11 @@ class CentralMediaSource implements MediaSourceContract
         return 'central';
     }
 
+    /**
+     * @param array<string, mixed> $filters
+     * @param int $perPage
+     * @return LengthAwarePaginator<int, mixed>
+     */
     public function getFilteredFiles(array $filters = [], int $perPage = 20): LengthAwarePaginator
     {
         return $this->repository->getFilteredFiles($filters, $perPage);
@@ -57,6 +62,10 @@ class CentralMediaSource implements MediaSourceContract
         return $this->repository->restore($path);
     }
 
+    /**
+     * @param array<string, mixed> $filters
+     * @return array<string, mixed>
+     */
     public function getStats(array $filters = []): array
     {
         return $this->repository->getStats($filters);

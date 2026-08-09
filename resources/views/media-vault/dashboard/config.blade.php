@@ -1,4 +1,4 @@
-@extends('advanced-file-upload::dashboard.layout')
+@extends('media-vault::dashboard.layout')
 
 @section('title', 'Configuration')
 @section('page-title', 'Configuration Manager')
@@ -13,7 +13,7 @@
 </div>
 @endif
 
-<form action="{{ route('advanced-file-upload.config.save') }}" method="POST">
+<form action="{{ route('media-vault.config.save') }}" method="POST">
     @csrf
 
     {{-- Storage --}}
@@ -102,7 +102,7 @@
         </div>
 
         <div style="margin-top:16px; padding:12px; background: var(--bg-primary); border-radius:8px;">
-            <div style="font-size:12px; color:var(--text-muted); margin-bottom:8px;">Processing Config (edit in config/file-upload.php)</div>
+            <div style="font-size:12px; color:var(--text-muted); margin-bottom:8px;">Processing Config (edit in config/media-vault.php)</div>
             <div style="display:grid; grid-template-columns:repeat(3,1fr); gap:8px; font-size:12px;">
                 <div><span style="color:var(--text-muted);">Enabled:</span> <code style="color:{{ ($config['processing']['image']['enabled'] ?? false) ? 'var(--success)' : 'var(--danger)' }};">{{ ($config['processing']['image']['enabled'] ?? false) ? 'Yes' : 'No' }}</code></div>
                 <div><span style="color:var(--text-muted);">Convert To:</span> <code style="color:var(--accent);">{{ $config['processing']['image']['convert_to'] ?? 'original' }}</code></div>
@@ -193,7 +193,7 @@
     </div>
 
     <div style="display:flex; justify-content:flex-end; gap:12px;">
-        <a href="{{ route('advanced-file-upload.index') }}" class="btn btn-ghost">Cancel</a>
+        <a href="{{ route('media-vault.index') }}" class="btn btn-ghost">Cancel</a>
         <button type="submit" class="btn btn-primary">
             <i class="fas fa-save"></i> Save to .env
         </button>

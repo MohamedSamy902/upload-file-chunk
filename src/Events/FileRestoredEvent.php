@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace MohamedSamy902\AdvancedFileUpload\Events;
+namespace MohamedSamy902\LaravelMediaVault\Events;
 
 use Illuminate\Broadcasting\InteractsWithSockets;
 use Illuminate\Foundation\Events\Dispatchable;

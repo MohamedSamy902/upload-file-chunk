@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace MohamedSamy902\AdvancedFileUpload\Services;
+namespace MohamedSamy902\LaravelMediaVault\Services;
 
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Validator;
@@ -13,8 +13,8 @@ use RuntimeException;
  *
  * Validation rules are resolved from the package config in this order:
  *   1. Per-request custom rules passed by the caller
- *   2. Per-field rules from config("file-upload.validation.custom_fields")
- *   3. Per-type rules from config("file-upload.validation.{type}")
+ *   2. Per-field rules from config("media-vault.validation.custom_fields")
+ *   3. Per-type rules from config("media-vault.validation.{type}")
  *   4. The generic "other" fallback rule
  */
 final class FileValidator
@@ -25,7 +25,7 @@ final class FileValidator
      * @param UploadedFile $file                  The file to validate
      * @param string       $mimeType              The detected MIME type
      * @param string       $fieldName             The form field name (used as validator key)
-     * @param array        $customValidationRules Per-request rule overrides keyed by field name
+     * @param array<string, mixed> $customValidationRules Per-request rule overrides keyed by field name
      *
      * @throws RuntimeException When the file fails validation
      */
@@ -58,7 +58,7 @@ final class FileValidator
      */
     public function validateUrlMime(string $mimeType): void
     {
-        $allowed = config('file-upload.url_download.allowed_mimes', []);
+        $allowed = config('media-vault.url_download.allowed_mimes', []);
 
         if (empty($allowed)) {
             return;
@@ -79,24 +79,27 @@ final class FileValidator
      *
      * @param string $mimeType              The detected MIME type
      * @param string $fieldName             The form field name
-     * @param array  $customValidationRules Per-request overrides
-     * @return string|array                 The resolved Laravel validation rule
+     * @param array<string, mixed> $customValidationRules Per-request overrides
+     * @return string|array<mixed>         The resolved Laravel validation rule
      */
     private function resolveRule(
         string $mimeType,
         string $fieldName,
         array  $customValidationRules,
     ): string|array {
-        if (isset($customValidationRules[$fieldName])) {
+        if ($fieldName !== '' && isset($customValidationRules[$fieldName])) {
             return $customValidationRules[$fieldName];
         }
 
-        $config    = config('file-upload.validation', []);
+        $config    = config('media-vault.validation', []);
         [$prefix]  = explode('/', $mimeType, 2);
 
-        return $config['custom_fields'][$fieldName]
-            ?? $config[$prefix]
+        if ($fieldName !== '' && isset($config['custom_fields'][$fieldName])) {
+            return $config['custom_fields'][$fieldName];
+        }
+
+        return $config[$prefix]
             ?? $config['other']
-            ?? 'required|file|max:10240';
+            ?? 'required|file|max:5242880';
     }
 }

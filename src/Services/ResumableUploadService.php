@@ -2,42 +2,25 @@
 
 declare(strict_types=1);
 
-namespace MohamedSamy902\AdvancedFileUpload\Services;
+namespace MohamedSamy902\LaravelMediaVault\Services;
 
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
-use MohamedSamy902\AdvancedFileUpload\Models\UploadSession;
-use MohamedSamy902\AdvancedFileUpload\ValueObjects\UploadResult;
+use MohamedSamy902\LaravelMediaVault\Models\UploadSession;
+use MohamedSamy902\LaravelMediaVault\ValueObjects\UploadResult;
 use RuntimeException;
 
 /**
  * Manages resumable chunked file uploads.
- *
- * A resumable upload works as follows:
- *
- *   1. The client calls startSession() to register the upload intent and
- *      receives a session UUID.
- *
- *   2. The client splits the file into chunks and calls uploadChunk() for each,
- *      passing the session UUID and the zero-based chunk index.
- *
- *   3. If the connection drops, the client calls getSession() to retrieve the
- *      list of missing chunks, then re-uploads only those chunks.
- *
- *   4. Once all chunks are received, completeSession() assembles them into the
- *      final file and stores it, returning a typed UploadResult.
- *
- * Chunk temp files are stored in a dedicated sub-directory per session and
- * cleaned up automatically after a successful assembly or expiry.
  */
 final class ResumableUploadService
 {
     public function __construct(
-        private readonly StorageManager   $storageManager,
-        private readonly FileValidator    $fileValidator,
-        private readonly MimeTypeResolver $mimeResolver,
+        private readonly StorageManager $storageManager,
+        private readonly FileValidator  $fileValidator,
     ) {}
 
     /**
@@ -49,6 +32,7 @@ final class ResumableUploadService
      * @param int      $totalChunks   Total number of chunks that will be sent
      * @param string   $disk          Target storage disk
      * @param string   $folder        Target storage folder
+     * @param array<string, mixed> $options Optional upload options
      * @return UploadSession
      */
     public function startSession(
@@ -56,14 +40,18 @@ final class ResumableUploadService
         string $mimeType,
         int    $totalSize,
         int    $totalChunks,
-        string $disk   = 'public',
-        string $folder = 'uploads',
+        string $disk    = 'public',
+        string $folder  = 'uploads',
+        array  $options = [],
     ): UploadSession {
-        $ttlHours = (int) config('file-upload.chunked.session_ttl_hours', 24);
+        $this->ensureDatabaseEnabled();
+        $this->preValidateSession($originalName, $mimeType, $totalSize, $options);
+
+        $ttlHours = (int) config('media-vault.chunked.session_ttl_hours', 24);
 
         $session = UploadSession::create([
             'session_id'      => Str::uuid()->toString(),
-            'user_id'         => auth()->id(),
+            'user_id'         => Auth::id(),
             'original_name'   => $originalName,
             'disk'            => $disk,
             'folder'          => $folder,
@@ -127,7 +115,7 @@ final class ResumableUploadService
         } catch (\Illuminate\Contracts\Cache\LockTimeoutException $e) {
              throw new RuntimeException("Could not acquire lock for chunk assembly. Please retry.");
         } finally {
-            $lock?->release();
+            $lock->release();
         }
     }
 
@@ -138,7 +126,7 @@ final class ResumableUploadService
      * The session status is updated to "complete".
      *
      * @param string $sessionId The session UUID from startSession()
-     * @param array  $options   Per-request overrides forwarded to StorageManager
+     * @param array<string, mixed>  $options   Per-request overrides forwarded to StorageManager
      *
      * @return UploadResult
      * @throws RuntimeException When chunks are missing or assembly fails
@@ -171,11 +159,20 @@ final class ResumableUploadService
                 true,
             );
 
+            $detectedMime = $uploadedFile->getMimeType() ?: $session->mime_type;
+            if ($detectedMime !== 'application/octet-stream') {
+                $session->mime_type = $detectedMime;
+                $session->save();
+            }
+
+            /** @var array<string, mixed> $customRules */
+            $customRules = is_array($options['validation_rules'] ?? null) ? $options['validation_rules'] : [];
+
             $this->fileValidator->validate(
                 $uploadedFile,
                 $session->mime_type,
-                'file',
-                $options['validation_rules'] ?? [],
+                empty($customRules) ? '' : 'file',
+                $customRules,
             );
 
             $result = $this->storageManager->store(
@@ -217,19 +214,31 @@ final class ResumableUploadService
      * must be re-sent before calling completeSession().
      *
      * @param string $sessionId The session UUID
-     * @return array{session_id: string, status: string, received: int, total: int, missing: list<int>}
+     * @return array{session_id: string, status: string, original_name: string, total_size: int, total_chunks: int, received_count: int, received_chunks: list<int>, missing_chunks: list<int>, expires_at: string|null}
      * @throws RuntimeException When the session is not found or has expired
      */
     public function getSession(string $sessionId): array
     {
         $session = $this->findActiveSession($sessionId);
 
+        $receivedChunks = [];
+        foreach ($session->received_chunks ?? [] as $index => $received) {
+            if ($received === true) {
+                $receivedChunks[] = (int) $index;
+            }
+        }
+        sort($receivedChunks);
+
         return [
-            'session_id' => $session->session_id,
-            'status'     => $session->status,
-            'received'   => count(array_filter($session->received_chunks, fn ($v) => $v === true)),
-            'total'      => $session->total_chunks,
-            'missing'    => $session->missingChunks(),
+            'session_id'      => $session->session_id,
+            'status'          => $session->status,
+            'original_name'   => $session->original_name,
+            'total_size'      => $session->total_size,
+            'total_chunks'    => $session->total_chunks,
+            'received_count'  => count($receivedChunks),
+            'received_chunks' => $receivedChunks,
+            'missing_chunks'  => array_values($session->missingChunks()),
+            'expires_at'      => $session->expires_at?->toIso8601String(),
         ];
     }
 
@@ -245,12 +254,14 @@ final class ResumableUploadService
      */
     private function assembleChunks(UploadSession $session): string
     {
-        $assembledPath = sys_get_temp_dir() . '/assembled_' . $session->session_id;
+        $assembledPath = $this->tempBaseDir() . '/assembled_' . $session->session_id;
         $outputHandle  = fopen($assembledPath, 'wb');
 
         if ($outputHandle === false) {
             throw new RuntimeException('Failed to create assembly buffer file.');
         }
+
+        stream_set_chunk_size($outputHandle, 1048576);
 
         try {
             for ($i = 0; $i < $session->total_chunks; $i++) {
@@ -333,6 +344,21 @@ final class ResumableUploadService
     }
 
     /**
+     * Base directory for storing temporary chunk files and assembled buffer files.
+     */
+    private function tempBaseDir(): string
+    {
+        $dir = config('media-vault.chunking.temp_directory')
+            ?: (function_exists('storage_path') ? storage_path('app/chunks') : sys_get_temp_dir() . '/chunks');
+
+        if (!is_dir($dir) && !mkdir($dir, 0755, true) && !is_dir($dir)) {
+            return sys_get_temp_dir();
+        }
+
+        return rtrim($dir, '/\\');
+    }
+
+    /**
      * Returns the absolute path of the temporary directory for a session's chunks.
      *
      * @param string $sessionId
@@ -340,7 +366,7 @@ final class ResumableUploadService
      */
     private function chunkDir(string $sessionId): string
     {
-        return sys_get_temp_dir() . '/chunks_' . $sessionId;
+        return $this->tempBaseDir() . '/chunks_' . $sessionId;
     }
 
     /**
@@ -364,6 +390,7 @@ final class ResumableUploadService
      */
     private function findActiveSession(string $sessionId, bool $lock = false): UploadSession
     {
+        $this->ensureDatabaseEnabled();
         $query = UploadSession::where('session_id', $sessionId);
         
         if ($lock) {
@@ -376,7 +403,7 @@ final class ResumableUploadService
             throw new RuntimeException("Upload session [{$sessionId}] was not found.");
         }
 
-        if ($session->user_id !== null && (string) $session->user_id !== (string) auth()->id()) {
+        if ($session->user_id !== null && (string) $session->user_id !== (string) Auth::id()) {
             throw new RuntimeException("Unauthorized access to upload session [{$sessionId}].");
         }
 
@@ -389,5 +416,88 @@ final class ResumableUploadService
         }
 
         return $session;
+    }
+
+    /**
+     * Pre-validates file extension, total size, and user quota before starting a session.
+     *
+     * @param string $originalName
+     * @param string $mimeType
+     * @param int    $totalSize
+     * @param array<string, mixed> $options
+     * @throws RuntimeException When pre-validation fails
+     */
+    private function preValidateSession(
+        string $originalName,
+        string $mimeType,
+        int    $totalSize,
+        array  $options = [],
+    ): void {
+        // 1. Quota check if enabled
+        if (config('media-vault.quota.enabled', false)) {
+            $quotaManager = app(QuotaManager::class);
+            $userId       = Auth::id();
+            if ($userId !== null && !$quotaManager->hasAvailableSpace((string)$userId, $totalSize)) {
+                $mbSize = round($totalSize / 1048576, 2);
+                throw new RuntimeException("Uploading this file ({$mbSize} MB) exceeds your remaining storage quota.");
+            }
+        }
+
+        // 2. Validate max size and extension against configured validation rules
+        $ext = strtolower(pathinfo($originalName, PATHINFO_EXTENSION));
+        $config = config('media-vault.validation', []);
+
+        $category = 'other';
+        if (in_array($ext, ['jpeg', 'png', 'jpg', 'gif', 'webp', 'svg'], true)) {
+            $category = 'image';
+        } elseif (in_array($ext, ['mp4', 'mov', 'avi', 'mkv', 'webm', 'flv'], true)) {
+            $category = 'video';
+        } elseif (in_array($ext, ['mp3', 'wav', 'ogg', 'm4a', 'flac'], true)) {
+            $category = 'audio';
+        } elseif (in_array($ext, ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'txt', 'csv', 'json', 'zip', 'rar', '7z'], true)) {
+            $category = 'document';
+        }
+
+        /** @var string|array<mixed> $ruleVal */
+        $ruleVal = $options['validation_rules']['file']
+            ?? $options['validation_rules'][$category]
+            ?? $config['custom_fields']['file']
+            ?? $config[$category]
+            ?? $config['other']
+            ?? 'required|file|max:5242880';
+
+        $ruleStr = is_array($ruleVal) ? implode('|', $ruleVal) : (string) $ruleVal;
+
+        if (preg_match('/max:(\d+)/i', $ruleStr, $matches)) {
+            $maxKb    = (int) $matches[1];
+            $maxBytes = $maxKb * 1024;
+
+            if ($totalSize > $maxBytes) {
+                $fileMb    = round($totalSize / 1048576, 2);
+                $allowedMb = round($maxBytes / 1048576, 2);
+                throw new RuntimeException("File [{$originalName}] ({$fileMb} MB) exceeds maximum allowed size limit of {$allowedMb} MB.");
+            }
+        }
+
+        if (preg_match('/mimes:([a-zA-Z0-9,]+)/i', $ruleStr, $matches)) {
+            $allowedMimes = explode(',', strtolower($matches[1]));
+            if ($ext !== '' && !in_array($ext, $allowedMimes, true)) {
+                throw new RuntimeException("File extension [.{$ext}] is not allowed for upload.");
+            }
+        }
+    }
+
+    /**
+     * Ensures that database tracking is enabled before performing session operations.
+     *
+     * @throws RuntimeException When database tracking is disabled
+     */
+    private function ensureDatabaseEnabled(): void
+    {
+        if (!config('media-vault.database.enabled', true)) {
+            throw new RuntimeException(
+                'Resumable chunked uploads require database tracking to be enabled (media-vault.database.enabled = true).'
+            );
+        }
     }
 }

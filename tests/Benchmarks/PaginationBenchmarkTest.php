@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-namespace MohamedSamy902\AdvancedFileUpload\Tests\Benchmarks;
+namespace MohamedSamy902\LaravelMediaVault\Tests\Benchmarks;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
-use MohamedSamy902\AdvancedFileUpload\Contracts\FileRepositoryInterface;
-use MohamedSamy902\AdvancedFileUpload\Tests\TestCase;
+use MohamedSamy902\LaravelMediaVault\Contracts\FileRepositoryContract;
+use MohamedSamy902\LaravelMediaVault\Tests\TestCase;
 use Illuminate\Support\Facades\DB;
 
 class PaginationBenchmarkTest extends TestCase
@@ -27,15 +27,15 @@ class PaginationBenchmarkTest extends TestCase
     protected function defineEnvironment($app): void
     {
         parent::defineEnvironment($app);
-        $app['config']->set('file-upload.database.enabled', true);
-        $app['config']->set('file-upload.media_models', [
+        $app['config']->set('media-vault.database.enabled', true);
+        $app['config']->set('media-vault.media_models', [
             MultiSourceTestProduct4::class => (new MultiSourceTestProduct4)->getMediaFieldsDefinition(),
         ]);
     }
 
     public function test_benchmark_pagination_with_10k_records()
     {
-        $this->app->make(\MohamedSamy902\AdvancedFileUpload\Services\MediaSourceManager::class)->loadModels();
+        $this->app->make(\MohamedSamy902\LaravelMediaVault\Services\MediaSourceManager::class)->loadModels();
 
         // Seed 10K rows using raw inserts for speed
         $data = [];
@@ -51,7 +51,7 @@ class PaginationBenchmarkTest extends TestCase
             }
         }
 
-        $repo = $this->app->make(FileRepositoryInterface::class);
+        $repo = $this->app->make(FileRepositoryContract::class);
         
         $start = microtime(true);
         $paginator = $repo->getFilteredFiles(['source' => MultiSourceTestProduct4::class], 20);
@@ -66,7 +66,7 @@ class PaginationBenchmarkTest extends TestCase
 
 class MultiSourceTestProduct4 extends \Illuminate\Database\Eloquent\Model
 {
-    use \MohamedSamy902\AdvancedFileUpload\Traits\HasMediaFields;
+    use \MohamedSamy902\LaravelMediaVault\Traits\HasMediaFields;
     protected $table = 'test_products';
     protected $guarded = [];
     public $timestamps = false;

@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace MohamedSamy902\AdvancedFileUpload\Services;
+namespace MohamedSamy902\LaravelMediaVault\Services;
 
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
@@ -16,7 +16,7 @@ class ModelScanner
      *
      * @param string $path
      * @param string $namespace
-     * @return array
+     * @return array<int, class-string<\Illuminate\Database\Eloquent\Model>>
      */
     public function getModelsWithUploads(string $path, string $namespace = 'App\\Models\\'): array
     {

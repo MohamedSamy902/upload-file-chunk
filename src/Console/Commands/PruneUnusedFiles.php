@@ -2,17 +2,17 @@
 
 declare(strict_types=1);
 
-namespace MohamedSamy902\AdvancedFileUpload\Console\Commands;
+namespace MohamedSamy902\LaravelMediaVault\Console\Commands;
 
 use Illuminate\Console\Command;
-use MohamedSamy902\AdvancedFileUpload\Models\FileUpload;
+use MohamedSamy902\LaravelMediaVault\Models\FileUpload;
 use Illuminate\Support\Facades\Storage;
 use Carbon\Carbon;
-use MohamedSamy902\AdvancedFileUpload\Security\BulkDeletionGuard;
+use MohamedSamy902\LaravelMediaVault\Security\BulkDeletionGuard;
 
 class PruneUnusedFiles extends Command
 {
-    protected $signature = 'file-upload:prune-unused {--days=30 : The number of days after which unused files are deleted} {--force : Force hard deletion without confirmation} {--dry-run : Show what would be deleted without actually deleting}';
+    protected $signature = 'media-vault:prune-unused {--days=30 : The number of days after which unused files are deleted} {--force : Force hard deletion without confirmation} {--dry-run : Show what would be deleted without actually deleting}';
     protected $description = 'Prune unused file uploads older than the specified number of days.';
 
     public function handle(BulkDeletionGuard $guard): int

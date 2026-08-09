@@ -2,26 +2,26 @@
 
 declare(strict_types=1);
 
-namespace MohamedSamy902\AdvancedFileUpload\Contracts;
+namespace MohamedSamy902\LaravelMediaVault\Contracts;
 
 use Illuminate\Pagination\LengthAwarePaginator;
 
-interface FileRepositoryInterface
+interface FileRepositoryContract
 {
     /**
      * Get a paginated list of all files.
      *
      * @param int $perPage
-     * @return LengthAwarePaginator
+     * @return LengthAwarePaginator<int, mixed>
      */
     public function paginate(int $perPage = 20): LengthAwarePaginator;
 
     /**
      * Get a paginated list of files based on filters.
      *
-     * @param array $filters
+     * @param array<string, mixed> $filters
      * @param int $perPage
-     * @return LengthAwarePaginator
+     * @return LengthAwarePaginator<int, mixed>
      */
     public function getFilteredFiles(array $filters = [], int $perPage = 20): LengthAwarePaginator;
 
@@ -46,22 +46,22 @@ interface FileRepositoryInterface
      * Get a paginated list of files that are on disk but not used in the database.
      *
      * @param int $perPage
-     * @return LengthAwarePaginator
+     * @return LengthAwarePaginator<int, mixed>
      */
     public function getOrphanedFiles(int $perPage = 20): LengthAwarePaginator;
 
     /**
-     * Get duplicate files grouped by their content hash.
+     * Get duplicate files grouped by their content hash or attributes.
      *
-     * @return array
+     * @return array<string|int, array<int, mixed>>
      */
     public function getDuplicateFiles(): array;
 
     /**
      * Get repository statistics for the dashboard.
      *
-     * @param array $filters
-     * @return array
+     * @param array<string, mixed> $filters
+     * @return array<string, mixed>
      */
     public function getStats(array $filters = []): array;
 }

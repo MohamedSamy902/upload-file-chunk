@@ -2,19 +2,19 @@
 
 declare(strict_types=1);
 
-namespace MohamedSamy902\AdvancedFileUpload\Tests\Feature;
+namespace MohamedSamy902\LaravelMediaVault\Tests\Feature;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
-use MohamedSamy902\AdvancedFileUpload\Models\FileUpload;
-use MohamedSamy902\AdvancedFileUpload\Tests\TestCase;
-use MohamedSamy902\AdvancedFileUpload\Traits\HasMediaFields;
-use MohamedSamy902\AdvancedFileUpload\Services\MediaSourceManager;
-use MohamedSamy902\AdvancedFileUpload\Repositories\MultiSourceFileRepository;
-use MohamedSamy902\AdvancedFileUpload\Contracts\FileRepositoryInterface;
+use MohamedSamy902\LaravelMediaVault\Models\FileUpload;
+use MohamedSamy902\LaravelMediaVault\Tests\TestCase;
+use MohamedSamy902\LaravelMediaVault\Traits\HasMediaFields;
+use MohamedSamy902\LaravelMediaVault\Services\MediaSourceManager;
+use MohamedSamy902\LaravelMediaVault\Repositories\MultiSourceFileRepository;
+use MohamedSamy902\LaravelMediaVault\Contracts\FileRepositoryContract;
 
 class MultiSourceTestUser extends Model
 {
@@ -66,8 +66,8 @@ class MultiSourceMediaTest extends TestCase
     protected function defineEnvironment($app): void
     {
         parent::defineEnvironment($app);
-        $app['config']->set('file-upload.database.enabled', true);
-        $app['config']->set('file-upload.media_models', [
+        $app['config']->set('media-vault.database.enabled', true);
+        $app['config']->set('media-vault.media_models', [
             MultiSourceTestUser::class => (new MultiSourceTestUser)->getMediaFieldsDefinition(),
             MultiSourceTestProduct::class => (new MultiSourceTestProduct)->getMediaFieldsDefinition(),
         ]);
@@ -113,7 +113,7 @@ class MultiSourceMediaTest extends TestCase
         Storage::disk('public')->put('products/2.jpg', 'content');
 
         /** @var MultiSourceFileRepository $repo */
-        $repo = $this->app->make(FileRepositoryInterface::class);
+        $repo = $this->app->make(FileRepositoryContract::class);
         
         // Central source (default)
         $filesCentral = $repo->getFilteredFiles();
@@ -137,7 +137,7 @@ class MultiSourceMediaTest extends TestCase
     public function test_can_calculate_orphaned_files_across_sources()
     {
         // Set storage path to root for this test to match what it writes
-        $this->app['config']->set('file-upload.storage.path', '');
+        $this->app['config']->set('media-vault.storage.path', '');
 
         // Path used in central
         FileUpload::create([
@@ -163,7 +163,7 @@ class MultiSourceMediaTest extends TestCase
         Storage::disk('public')->put('orphaned2.png', 'content');
 
         /** @var MultiSourceFileRepository $repo */
-        $repo = $this->app->make(FileRepositoryInterface::class);
+        $repo = $this->app->make(FileRepositoryContract::class);
         $orphaned = $repo->getOrphanedFiles();
 
         $this->assertEquals(2, $orphaned->total());
@@ -182,7 +182,7 @@ class MultiSourceMediaTest extends TestCase
         $this->assertTrue(Storage::disk('public')->exists('users/avatar.png'));
 
         /** @var MultiSourceFileRepository $repo */
-        $repo = $this->app->make(FileRepositoryInterface::class);
+        $repo = $this->app->make(FileRepositoryContract::class);
         
         $deleted = $repo->delete('users/avatar.png', true);
 
@@ -195,7 +195,7 @@ class MultiSourceMediaTest extends TestCase
 
     public function test_thumbnails_are_not_flagged_as_orphaned()
     {
-        $this->app['config']->set('file-upload.storage.path', '');
+        $this->app['config']->set('media-vault.storage.path', '');
 
         // Path used in central
         FileUpload::create([
@@ -218,7 +218,7 @@ class MultiSourceMediaTest extends TestCase
         Storage::disk('public')->put('central/thumb_medium_used.jpg', 'content');
 
         /** @var MultiSourceFileRepository $repo */
-        $repo = $this->app->make(FileRepositoryInterface::class);
+        $repo = $this->app->make(FileRepositoryContract::class);
         $orphaned = $repo->getOrphanedFiles();
 
         $this->assertEquals(0, $orphaned->total(), 'Thumbnails should not be flagged as orphaned.');
@@ -235,7 +235,7 @@ class MultiSourceMediaTest extends TestCase
         Storage::spy();
         
         /** @var MultiSourceFileRepository $repo */
-        $repo = $this->app->make(FileRepositoryInterface::class);
+        $repo = $this->app->make(FileRepositoryContract::class);
         $stats = $repo->getStats();
         
         Storage::shouldNotHaveReceived('exists');
@@ -247,13 +247,13 @@ class MultiSourceMediaTest extends TestCase
 
     public function test_regenerate_thumbnails_command()
     {
-        $this->app['config']->set('file-upload.thumbnails.enabled', true);
-        $this->app['config']->set('file-upload.thumbnails.sizes', ['small' => ['width' => 100, 'height' => 100]]);
+        $this->app['config']->set('media-vault.thumbnails.enabled', true);
+        $this->app['config']->set('media-vault.thumbnails.sizes', ['small' => ['width' => 100, 'height' => 100]]);
         
-        $processor = \Mockery::mock(\MohamedSamy902\AdvancedFileUpload\Contracts\ImageProcessorContract::class);
+        $processor = \Mockery::mock(\MohamedSamy902\LaravelMediaVault\Contracts\ImageProcessorContract::class);
         $processor->shouldReceive('thumbnail')->andReturn('mock_thumbnail_content');
-        $this->app->instance(\MohamedSamy902\AdvancedFileUpload\Contracts\ImageProcessorContract::class, $processor);
-        $this->app->instance(\MohamedSamy902\AdvancedFileUpload\Services\ImageProcessor::class, $processor); // Command injects the concrete class
+        $this->app->instance(\MohamedSamy902\LaravelMediaVault\Contracts\ImageProcessorContract::class, $processor);
+        $this->app->instance(\MohamedSamy902\LaravelMediaVault\Services\ImageProcessor::class, $processor); // Command injects the concrete class
         
         $file = FileUpload::create([
             'path' => 'central/photo.jpg',
@@ -267,7 +267,7 @@ class MultiSourceMediaTest extends TestCase
         ]);
         Storage::disk('public')->put('central/photo.jpg', 'fake_content');
         
-        $this->artisan('advanced-file-upload:regenerate-thumbnails')
+        $this->artisan('media-vault:regenerate-thumbnails')
              ->expectsOutputToContain('Complete! Generated: 1, Failed: 0')
              ->assertExitCode(0);
              

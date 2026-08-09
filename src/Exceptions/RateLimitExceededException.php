@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace MohamedSamy902\AdvancedFileUpload\Exceptions;
+namespace MohamedSamy902\LaravelMediaVault\Exceptions;
 
 use RuntimeException;
 

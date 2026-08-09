@@ -2,15 +2,15 @@
 
 declare(strict_types=1);
 
-namespace MohamedSamy902\AdvancedFileUpload\Tests\Feature;
+namespace MohamedSamy902\LaravelMediaVault\Tests\Feature;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Database\Schema\Blueprint;
-use MohamedSamy902\AdvancedFileUpload\Models\FileUpload;
-use MohamedSamy902\AdvancedFileUpload\Tests\TestCase;
-use MohamedSamy902\AdvancedFileUpload\Traits\HasUploads;
+use MohamedSamy902\LaravelMediaVault\Models\FileUpload;
+use MohamedSamy902\LaravelMediaVault\Tests\TestCase;
+use MohamedSamy902\LaravelMediaVault\Traits\HasUploads;
 
 class DummyModelWithUploads extends Model
 {
@@ -28,7 +28,7 @@ class HasUploadsTraitTest extends TestCase
     {
         parent::defineEnvironment($app);
         
-        $app['config']->set('file-upload.database.enabled', true);
+        $app['config']->set('media-vault.database.enabled', true);
         $app['config']->set('database.default', 'testing');
         $app['config']->set('database.connections.testing', [
             'driver'   => 'sqlite',

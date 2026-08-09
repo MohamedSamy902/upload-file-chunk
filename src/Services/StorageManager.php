@@ -2,14 +2,15 @@
 
 declare(strict_types=1);
 
-namespace MohamedSamy902\AdvancedFileUpload\Services;
+namespace MohamedSamy902\LaravelMediaVault\Services;
 
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
-use MohamedSamy902\AdvancedFileUpload\Contracts\ImageProcessorContract;
-use MohamedSamy902\AdvancedFileUpload\ValueObjects\UploadResult;
+use MohamedSamy902\LaravelMediaVault\Contracts\ImageProcessorContract;
+use MohamedSamy902\LaravelMediaVault\ValueObjects\UploadResult;
 use RuntimeException;
 
 /**
@@ -33,14 +34,10 @@ final class StorageManager
     /**
      * Stores an uploaded file and returns a typed result object.
      *
-     * Applies image processing and thumbnail generation when the file is an
-     * image and the respective config flags are enabled. Writes a database
-     * record when "database.enabled" is true.
-     *
      * @param UploadedFile $file                  The validated uploaded file
      * @param string       $path                  The destination directory path on the disk
      * @param string       $disk                  The storage disk name
-     * @param array        $options               Per-request overrides (convert_to, quality)
+     * @param array<string, mixed> $options       Per-request overrides (convert_to, quality)
      *
      * @return UploadResult
      * @throws RuntimeException When the file cannot be written to storage
@@ -51,7 +48,8 @@ final class StorageManager
         string       $disk,
         array        $options = [],
     ): UploadResult {
-        $config       = config('file-upload');
+        $fileSize     = $file->getSize();
+        $config       = config('media-vault');
         $mime         = $file->getMimeType() ?? 'application/octet-stream';
         $originalName = $file->getClientOriginalName();
         $extension    = $this->resolveExtension($file, $mime, $config, $options);
@@ -67,7 +65,7 @@ final class StorageManager
             );
 
             $databaseId = $this->maybeWriteRecord(
-                $originalName, $fileName, $fullPath, $disk, $mime, $file->getSize(), $thumbnailPaths, $config
+                $originalName, $fileName, $fullPath, $disk, $mime, $fileSize, $thumbnailPaths, $config
             );
 
             $thumbnailUrls = [];
@@ -82,7 +80,7 @@ final class StorageManager
                 url:           $this->buildUrl($config, $disk, $fullPath),
                 mimeType:      $mime,
                 type:          $this->mimeResolver->toFileType($mime),
-                size:          $file->getSize(),
+                size:          $fileSize,
                 thumbnailUrls: $thumbnailUrls,
                 id:            $databaseId,
                 disk:          $disk,
@@ -100,17 +98,13 @@ final class StorageManager
     /**
      * Deletes a file and its thumbnails from the storage disk.
      *
-     * When database tracking is enabled, the record is located by ID or path
-     * and the database row is removed alongside the physical files.
-     * When disabled, a path string is required directly.
-     *
      * @param int|string $idOrPath The database record ID or the file path
      * @return array{status: bool, message: string}
      * @throws RuntimeException When the file is not found or cannot be deleted
      */
     public function delete(int|string $idOrPath): array
     {
-        $config = config('file-upload');
+        $config = is_array(config('media-vault')) ? config('media-vault') : [];
 
         if ($config['database']['enabled'] ?? false) {
             return $this->deleteByRecord($idOrPath, $config);
@@ -122,15 +116,12 @@ final class StorageManager
     /**
      * Writes file content to the storage disk.
      *
-     * When image processing is enabled, the file is processed by the
-     * ImageProcessor before storage. Otherwise, the raw bytes are written.
-     *
      * @param UploadedFile $file
      * @param string       $fullPath
      * @param string       $disk
      * @param string       $mime
-     * @param array        $config
-     * @param array        $options
+     * @param array<string, mixed> $config
+     * @param array<string, mixed> $options
      */
     private function writeFile(
         UploadedFile $file,
@@ -140,13 +131,24 @@ final class StorageManager
         array        $config,
         array        $options,
     ): void {
-        $imageConfig     = $config['processing']['image'] ?? [];
+        $imageConfig       = $config['processing']['image'] ?? [];
+        $compressionConfig = $config['compression'] ?? [];
+
+        $compressionEnabled = (bool) ($compressionConfig['enabled'] ?? false);
+        $compressionLevel   = (int) ($compressionConfig['level'] ?? $compressionConfig['quality'] ?? 80);
+
         $processingEnabled = str_starts_with($mime, 'image')
             && ($imageConfig['enabled'] ?? false);
 
-        if ($processingEnabled) {
-            $content = $this->imageProcessor->process($file->getRealPath(), $imageConfig, $options);
-            Storage::disk($disk)->put($fullPath, $content);
+        /** @var \Illuminate\Filesystem\FilesystemAdapter $diskStorage */
+        $diskStorage = Storage::disk($disk);
+
+        if ($processingEnabled || ($compressionEnabled && str_starts_with($mime, 'image') && $mime !== 'image/svg+xml')) {
+            if ($compressionEnabled) {
+                $options['quality'] = $compressionLevel;
+            }
+            $content = $this->imageProcessor->process((string) $file->getRealPath(), $imageConfig, $options);
+            $diskStorage->put($fullPath, $content);
         } else {
             $dir = match ($d = dirname($fullPath)) {
                 '.' => '',
@@ -160,17 +162,29 @@ final class StorageManager
                     throw new RuntimeException("SVG file exceeds the maximum allowed size of 2MB for safe parsing.");
                 }
 
-                $svgContent = file_get_contents($file->getRealPath());
+                $svgContent = file_get_contents((string) $file->getRealPath());
                 $sanitizer = new \enshrined\svgSanitize\Sanitizer();
-                $cleanSvg = $sanitizer->sanitize($svgContent);
+                $cleanSvg = $sanitizer->sanitize($svgContent !== false ? $svgContent : '');
                 
                 if ($cleanSvg !== false) {
-                    Storage::disk($disk)->put($fullPath, $cleanSvg);
+                    $diskStorage->put($fullPath, $cleanSvg);
                 } else {
                     throw new RuntimeException("Failed to sanitize SVG file.");
                 }
             } else {
-                Storage::disk($disk)->putFileAs($dir, $file, basename($fullPath));
+                $sourceRealPath = (string) $file->getRealPath();
+                $targetPath     = method_exists($diskStorage, 'path') ? $diskStorage->path($fullPath) : null;
+
+                if ($targetPath !== null && $sourceRealPath !== '' && file_exists($sourceRealPath)) {
+                    $targetDir = dirname($targetPath);
+                    if (!is_dir($targetDir) && !mkdir($targetDir, 0755, true) && !is_dir($targetDir)) {
+                        // Directory creation failed, fallback to Flysystem
+                    } elseif (@copy($sourceRealPath, $targetPath)) {
+                        return;
+                    }
+                }
+
+                $diskStorage->putFileAs($dir, $file, basename($fullPath));
             }
         }
     }
@@ -178,14 +192,12 @@ final class StorageManager
     /**
      * Generates thumbnails for image files when the feature is enabled.
      *
-     * Returns an empty array for non-image files or when thumbnails are off.
-     *
      * @param UploadedFile $file
      * @param string       $fullPath
      * @param string       $fileName
      * @param string       $disk
      * @param string       $mime
-     * @param array        $config
+     * @param array<string, mixed> $config
      * @return array<string, string> Map of size name to public URL
      */
     private function maybeGenerateThumbnails(
@@ -201,7 +213,7 @@ final class StorageManager
         }
 
         return $this->generateThumbnails(
-            $file->getRealPath(),
+            (string) $file->getRealPath(),
             $fullPath,
             $fileName,
             $disk,
@@ -213,14 +225,12 @@ final class StorageManager
     /**
      * Iterates over the configured thumbnail sizes and stores each one.
      *
-     * Failed thumbnails are logged and skipped without interrupting the upload.
-     *
      * @param string $realPath    Absolute path to the source image on the local filesystem
      * @param string $fullPath    The stored path of the original file
      * @param string $fileName    The stored filename (UUID + extension)
      * @param string $disk        The storage disk name
-     * @param array  $sizes       Thumbnail size definitions from config
-     * @param array  $config      Full package config
+     * @param array<string, mixed> $sizes Thumbnail size definitions from config
+     * @param array<string, mixed> $config Full package config
      * @return array<string, string>
      */
     private function generateThumbnails(
@@ -236,6 +246,9 @@ final class StorageManager
         $ext      = pathinfo($fileName, PATHINFO_EXTENSION);
         $paths    = [];
 
+        /** @var \Illuminate\Filesystem\FilesystemAdapter $diskStorage */
+        $diskStorage = Storage::disk($disk);
+
         foreach ($sizes as $sizeName => $dimensions) {
             try {
                 $width  = isset($dimensions['width'])  && $dimensions['width']  > 0 ? (int) $dimensions['width']  : null;
@@ -245,7 +258,7 @@ final class StorageManager
                 $content   = $this->imageProcessor->thumbnail($realPath, $width, $height, $crop);
                 $thumbPath = "{$dir}/thumb_{$sizeName}_{$baseName}.{$ext}";
 
-                Storage::disk($disk)->put($thumbPath, $content);
+                $diskStorage->put($thumbPath, $content);
 
                 $paths[$sizeName] = $thumbPath;
 
@@ -260,17 +273,14 @@ final class StorageManager
     /**
      * Writes a record to the database when database tracking is enabled.
      *
-     * Wrapped in a DB transaction to prevent orphaned file records when
-     * the insert fails after the physical file has already been written.
-     *
      * @param string  $originalName
      * @param string  $fileName
      * @param string  $fullPath
      * @param string  $disk
      * @param string  $mime
      * @param int|null $size
-     * @param array   $thumbnails Map of generated thumbnail size => URL
-     * @param array   $config
+     * @param array<string, string> $thumbnails Map of generated thumbnail size => URL
+     * @param array<string, mixed> $config
      * @return int|null The ID of the created record, or null when DB is disabled
      */
     private function maybeWriteRecord(
@@ -301,8 +311,8 @@ final class StorageManager
                     'disk'          => $disk,
                     'mime_type'     => $mime,
                     'size'          => $size,
-                    'type'          => (new \MohamedSamy902\AdvancedFileUpload\Services\MimeTypeResolver())->toFileType($mime),
-                    'user_id'       => auth()->id(),
+                    'type'          => (new \MohamedSamy902\LaravelMediaVault\Services\MimeTypeResolver())->toFileType($mime),
+                    'user_id'       => Auth::id(),
                     'is_used'       => false,
                     'metadata'      => empty($thumbnails) ? null : ['thumbnails' => $thumbnails],
                 ]);
@@ -318,7 +328,7 @@ final class StorageManager
      * Deletes a file using its database record for path and disk resolution.
      *
      * @param int|string $idOrPath
-     * @param array      $config
+     * @param array<string, mixed> $config
      * @return array{status: bool, message: string}
      */
     private function deleteByRecord(int|string $idOrPath, array $config): array
@@ -335,8 +345,11 @@ final class StorageManager
 
         $disk = $record->disk ?? $config['storage']['disk'];
 
-        if (Storage::disk($disk)->exists($record->path)) {
-            if (!Storage::disk($disk)->delete($record->path)) {
+        /** @var \Illuminate\Filesystem\FilesystemAdapter $diskStorage */
+        $diskStorage = Storage::disk($disk);
+
+        if ($diskStorage->exists($record->path)) {
+            if (!$diskStorage->delete($record->path)) {
                 throw new \RuntimeException("Failed to delete physical file: {$record->path}");
             }
         } else {
@@ -345,8 +358,8 @@ final class StorageManager
 
         if (!empty($record->metadata['thumbnails']) && is_array($record->metadata['thumbnails'])) {
             foreach ($record->metadata['thumbnails'] as $thumbPath) {
-                if (is_string($thumbPath) && Storage::disk($disk)->exists($thumbPath)) {
-                    if (!Storage::disk($disk)->delete($thumbPath)) {
+                if (is_string($thumbPath) && $diskStorage->exists($thumbPath)) {
+                    if (!$diskStorage->delete($thumbPath)) {
                         throw new \RuntimeException("Failed to delete thumbnail: {$thumbPath}");
                     }
                 }
@@ -365,26 +378,25 @@ final class StorageManager
     /**
      * Deletes a file directly by its storage path without consulting the database.
      *
-     * Also removes associated thumbnails when thumbnails are enabled.
-     *
      * @param string $path
-     * @param array  $config
+     * @param array<string, mixed> $config
      * @return array{status: bool, message: string}
      */
     private function deleteByPath(string $path, array $config): array
     {
         $disk = $config['storage']['disk'];
 
-        if (!Storage::disk($disk)->exists($path)) {
+        /** @var \Illuminate\Filesystem\FilesystemAdapter $diskStorage */
+        $diskStorage = Storage::disk($disk);
+
+        if (!$diskStorage->exists($path)) {
             throw new RuntimeException("File not found in storage: {$path}");
         }
 
-        if (!Storage::disk($disk)->delete($path)) {
+        if (!$diskStorage->delete($path)) {
             throw new RuntimeException("Failed to delete physical file: {$path}");
         }
 
-        // Always attempt to clean thumbnails when deleting by path, 
-        // regardless of whether the thumbnail feature is currently enabled.
         $fileName = basename($path);
         $this->deleteThumbnails($disk, $path, $fileName, $config);
 
@@ -396,13 +408,10 @@ final class StorageManager
     /**
      * Attempts to delete all generated thumbnails for a given file.
      *
-     * Missing thumbnails are silently ignored, as they may not have been
-     * generated originally (e.g. if processing was disabled at upload time).
-     *
      * @param string $disk
      * @param string $filePath
      * @param string $fileName
-     * @param array  $config
+     * @param array<string, mixed> $config
      */
     private function deleteThumbnails(string $disk, string $filePath, string $fileName, array $config): void
     {
@@ -411,12 +420,15 @@ final class StorageManager
         $baseName = pathinfo($fileName, PATHINFO_FILENAME);
         $ext = pathinfo($fileName, PATHINFO_EXTENSION);
 
+        /** @var \Illuminate\Filesystem\FilesystemAdapter $diskStorage */
+        $diskStorage = Storage::disk($disk);
+
         try {
             $thumbnailsConfig = $config['thumbnails']['sizes'] ?? [];
             foreach (array_keys($thumbnailsConfig) as $sizeName) {
                 $thumbPath = "{$dir}thumb_{$sizeName}_{$baseName}.{$ext}";
-                if (Storage::disk($disk)->exists($thumbPath)) {
-                    if (!Storage::disk($disk)->delete($thumbPath)) {
+                if ($diskStorage->exists($thumbPath)) {
+                    if (!$diskStorage->delete($thumbPath)) {
                         throw new \RuntimeException("Failed to delete thumbnail: {$thumbPath}");
                     }
                 }
@@ -432,18 +444,23 @@ final class StorageManager
     /**
      * Resolves the file extension to use for storage.
      *
-     * When image processing converts the file to a different format,
-     * the target format's extension is used instead of the original.
-     *
      * @param UploadedFile $file
      * @param string       $mime
-     * @param array        $config
-     * @param array        $options
+     * @param array<string, mixed> $config
+     * @param array<string, mixed> $options
      * @return string
      */
     private function resolveExtension(UploadedFile $file, string $mime, array $config, array $options): string
     {
-        $extension = $file->extension() ?: 'bin';
+        $originalExt   = strtolower(pathinfo($file->getClientOriginalName(), PATHINFO_EXTENSION));
+        $guessedExt    = $file->guessExtension() ?: $file->extension();
+        $dangerousExts = ['php', 'phtml', 'php3', 'php4', 'php5', 'phps', 'phar', 'cgi', 'pl', 'asp', 'aspx', 'exe', 'bat', 'sh'];
+
+        if (in_array($originalExt, $dangerousExts, true)) {
+            $ext = $guessedExt ?: 'txt';
+        } else {
+            $ext = $originalExt !== '' ? $originalExt : ($guessedExt ?: 'bin');
+        }
 
         $imageConfig = $config['processing']['image'] ?? [];
         $isImage     = str_starts_with($mime, 'image');
@@ -451,29 +468,31 @@ final class StorageManager
         if ($isImage && ($imageConfig['enabled'] ?? false)) {
             $convertTo = $options['convert_to'] ?? $imageConfig['convert_to'] ?? null;
             if ($convertTo) {
-                return $convertTo;
+                return (string) $convertTo;
             }
         }
 
-        return $extension;
+        return $ext;
     }
 
     /**
      * Builds the public URL for a stored file, applying CDN rewriting if configured.
      *
-     * @param array  $config
+     * @param array<string, mixed> $config
      * @param string $disk
      * @param string $path
      * @return string
      */
     private function buildUrl(array $config, string $disk, string $path): string
     {
-        $url = Storage::disk($disk)->url($path);
+        /** @var \Illuminate\Filesystem\FilesystemAdapter $diskStorage */
+        $diskStorage = Storage::disk($disk);
+        $url = $diskStorage->url($path);
 
         $cdn = $config['storage']['cdn'] ?? [];
         if (($cdn['enabled'] ?? false) && !empty($cdn['url'])) {
-            $relativePath = ltrim(parse_url($url, PHP_URL_PATH), '/');
-            return rtrim($cdn['url'], '/') . '/' . $relativePath;
+            $relativePath = ltrim((string) parse_url($url, PHP_URL_PATH), '/');
+            return rtrim((string) $cdn['url'], '/') . '/' . $relativePath;
         }
 
         return $url;
@@ -487,8 +506,10 @@ final class StorageManager
      */
     private function rollbackFile(string $disk, string $path): void
     {
-        if (Storage::disk($disk)->exists($path)) {
-            Storage::disk($disk)->delete($path);
+        /** @var \Illuminate\Filesystem\FilesystemAdapter $diskStorage */
+        $diskStorage = Storage::disk($disk);
+        if ($diskStorage->exists($path)) {
+            $diskStorage->delete($path);
         }
     }
 

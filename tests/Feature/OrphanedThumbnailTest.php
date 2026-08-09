@@ -2,13 +2,13 @@
 
 declare(strict_types=1);
 
-namespace MohamedSamy902\AdvancedFileUpload\Tests\Feature;
+namespace MohamedSamy902\LaravelMediaVault\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
-use MohamedSamy902\AdvancedFileUpload\Contracts\FileRepositoryInterface;
-use MohamedSamy902\AdvancedFileUpload\Tests\TestCase;
-use MohamedSamy902\AdvancedFileUpload\Models\FileUpload;
+use MohamedSamy902\LaravelMediaVault\Contracts\FileRepositoryContract;
+use MohamedSamy902\LaravelMediaVault\Tests\TestCase;
+use MohamedSamy902\LaravelMediaVault\Models\FileUpload;
 
 class OrphanedThumbnailTest extends TestCase
 {
@@ -22,10 +22,10 @@ class OrphanedThumbnailTest extends TestCase
     protected function defineEnvironment($app): void
     {
         parent::defineEnvironment($app);
-        $app['config']->set('file-upload.database.enabled', true);
-        $app['config']->set('file-upload.thumbnails.enabled', true);
-        $app['config']->set('file-upload.thumbnails.sizes', ['small' => ['width' => 100, 'height' => 100]]);
-        $app['config']->set('file-upload.storage.path', '');
+        $app['config']->set('media-vault.database.enabled', true);
+        $app['config']->set('media-vault.thumbnails.enabled', true);
+        $app['config']->set('media-vault.thumbnails.sizes', ['small' => ['width' => 100, 'height' => 100]]);
+        $app['config']->set('media-vault.storage.path', '');
     }
     
     public function setUp(): void
@@ -39,10 +39,10 @@ class OrphanedThumbnailTest extends TestCase
         Storage::disk('public')->put('central/photo.jpg', 'content');
         Storage::disk('public')->put('central/thumb_small_photo.jpg', 'content');
 
-        // We do NOT create a FileUpload record, meaning these are both orphaned.
+        // We do NOT create a MediaVault record, meaning these are both orphaned.
         // Previously, the thumbnail would be ignored by getOrphanedFiles().
 
-        $repo = $this->app->make(FileRepositoryInterface::class);
+        $repo = $this->app->make(FileRepositoryContract::class);
         $orphaned = $repo->getOrphanedFiles();
         
         $paths = collect($orphaned->items())->pluck('path')->toArray();
@@ -71,7 +71,7 @@ class OrphanedThumbnailTest extends TestCase
         Storage::disk('public')->put('central/photo.jpg', 'content');
         Storage::disk('public')->put('central/thumb_small_photo.jpg', 'content');
         
-        $repo = $this->app->make(FileRepositoryInterface::class);
+        $repo = $this->app->make(FileRepositoryContract::class);
         $orphaned = $repo->getOrphanedFiles();
         
         $paths = collect($orphaned->items())->pluck('path')->toArray();

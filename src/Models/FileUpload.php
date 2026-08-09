@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace MohamedSamy902\AdvancedFileUpload\Models;
+namespace MohamedSamy902\LaravelMediaVault\Models;
 
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -25,9 +25,14 @@ use Illuminate\Support\Facades\Storage;
  * @property int|null    $model_id        Polymorphic owner ID (optional linkage)
  * @property bool        $is_used         Whether any model references this file
  * @property array|null  $metadata        JSON storage for extra info like thumbnail paths
+ * @property string      $url             Public URL accessor
  * @property \Illuminate\Support\Carbon|null $deleted_at
  * @property \Illuminate\Support\Carbon|null $created_at
  * @property \Illuminate\Support\Carbon|null $updated_at
+ * @method static Builder<static> unused()
+ * @method static Builder<static> withTrashed()
+ * @method static Builder<static> onlyTrashed()
+ * @mixin \Illuminate\Database\Eloquent\Builder<static>
  */
 class FileUpload extends Model
 {
@@ -50,6 +55,9 @@ class FileUpload extends Model
         'metadata',
     ];
 
+    /**
+     * @var array<string, string>
+     */
     protected $casts = [
         'size'     => 'integer',
         'user_id'  => 'integer',
@@ -64,6 +72,8 @@ class FileUpload extends Model
 
     /**
      * Get the owning model for this file, if any.
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\MorphTo<Model, $this>
      */
     public function model(): \Illuminate\Database\Eloquent\Relations\MorphTo
     {
@@ -103,13 +113,15 @@ class FileUpload extends Model
      */
     public function getUrlAttribute(): string
     {
-        $cdn = config('file-upload.storage.cdn', []);
+        $cdn = config('media-vault.storage.cdn', []);
 
-        $url = Storage::disk($this->disk)->url($this->path);
+        /** @var \Illuminate\Filesystem\FilesystemAdapter $storageDisk */
+        $storageDisk = Storage::disk($this->disk);
+        $url = $storageDisk->url($this->path);
 
         if (($cdn['enabled'] ?? false) && !empty($cdn['url'])) {
-            $relativePath = ltrim(parse_url($url, PHP_URL_PATH), '/');
-            return rtrim($cdn['url'], '/') . '/' . $relativePath;
+            $relativePath = ltrim((string) parse_url($url, PHP_URL_PATH), '/');
+            return rtrim((string) $cdn['url'], '/') . '/' . $relativePath;
         }
 
         return $url;
@@ -135,49 +147,83 @@ class FileUpload extends Model
     // Query Scopes
     // -------------------------------------------------------------------------
 
-    /** Filter to image files only. */
+    /**
+     * Filter to image files only.
+     * @param Builder<static> $query
+     * @return Builder<static>
+     */
     public function scopeImages(Builder $query): Builder
     {
         return $query->where('type', 'image');
     }
 
-    /** Filter to video files only. */
+    /**
+     * Filter to video files only.
+     * @param Builder<static> $query
+     * @return Builder<static>
+     */
     public function scopeVideos(Builder $query): Builder
     {
         return $query->where('type', 'video');
     }
 
-    /** Filter to document files only. */
+    /**
+     * Filter to document files only.
+     * @param Builder<static> $query
+     * @return Builder<static>
+     */
     public function scopeDocuments(Builder $query): Builder
     {
         return $query->where('type', 'document');
     }
 
-    /** Filter to files that are marked as used (linked to a model). */
+    /**
+     * Filter to files that are marked as used (linked to a model).
+     * @param Builder<static> $query
+     * @return Builder<static>
+     */
     public function scopeUsed(Builder $query): Builder
     {
         return $query->where('is_used', true);
     }
 
-    /** Filter to files that are NOT marked as used (orphaned in DB). */
+    /**
+     * Filter to files that are NOT marked as used (orphaned in DB).
+     * @param Builder<static> $query
+     * @return Builder<static>
+     */
     public function scopeUnused(Builder $query): Builder
     {
-        return $query->where('is_used', false)->orWhereNull('is_used');
+        return $query->where(function (Builder $q) {
+            $q->where('is_used', false)->orWhereNull('is_used');
+        });
     }
 
-    /** Filter by file type. */
+    /**
+     * Filter by file type.
+     * @param Builder<static> $query
+     * @return Builder<static>
+     */
     public function scopeOfType(Builder $query, string $type): Builder
     {
         return $query->where('type', $type);
     }
 
-    /** Filter to files belonging to a specific user. */
+    /**
+     * Filter to files belonging to a specific user.
+     * @param Builder<static> $query
+     * @return Builder<static>
+     */
     public function scopeForUser(Builder $query, int $userId): Builder
     {
         return $query->where('user_id', $userId);
     }
 
-    /** Filter to files stored on a specific disk. */
+    /**
+     * Filter to files stored on a specific disk.
+     * @param Builder<static> $query
+     * @return Builder<static>
+     */
     public function scopeOnDisk(Builder $query, string $disk): Builder
     {
         return $query->where('disk', $disk);

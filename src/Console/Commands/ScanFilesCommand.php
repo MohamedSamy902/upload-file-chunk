@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace MohamedSamy902\AdvancedFileUpload\Console;
+namespace MohamedSamy902\LaravelMediaVault\Console\Commands;
 
 use Illuminate\Console\Command;
-use MohamedSamy902\AdvancedFileUpload\Contracts\FileRepositoryInterface;
-use MohamedSamy902\AdvancedFileUpload\Repositories\DiskFileRepository;
+use MohamedSamy902\LaravelMediaVault\Contracts\FileRepositoryContract;
+use MohamedSamy902\LaravelMediaVault\Repositories\DiskFileRepository;
 
 class ScanFilesCommand extends Command
 {
@@ -15,7 +15,7 @@ class ScanFilesCommand extends Command
      *
      * @var string
      */
-    protected $signature = 'file-upload:scan';
+    protected $signature = 'media-vault:scan';
 
     /**
      * The console command description.
@@ -27,18 +27,19 @@ class ScanFilesCommand extends Command
     /**
      * Execute the console command.
      */
-    public function handle(FileRepositoryInterface $repository)
+    public function handle(FileRepositoryContract $repository): int
     {
-        if (!($repository instanceof DiskFileRepository) && !($repository instanceof \MohamedSamy902\AdvancedFileUpload\Repositories\MultiSourceFileRepository)) {
+        if (!($repository instanceof DiskFileRepository) && !($repository instanceof \MohamedSamy902\LaravelMediaVault\Repositories\MultiSourceFileRepository)) {
             $this->warn('This command is only useful when using Disk or Multi-Source repositories.');
-            return;
+            return 0;
         }
 
         $this->info('Starting background file scan...');
         
         // Clearing cache to force the repository to recompute
-        app('cache')->forget('file-upload:orphans');
-        app('cache')->forget('file-upload:duplicates');
+        app('cache')->forget('media-vault:orphans');
+        app('cache')->forget('media-vault:orphans_count');
+        app('cache')->forget('media-vault:duplicates');
 
         // Triggering the methods will automatically compute and cache
         $this->info('Scanning for orphans (this might take a while)...');
@@ -48,5 +49,6 @@ class ScanFilesCommand extends Command
         $duplicates = $repository->getDuplicateFiles();
 
         $this->info('Scan complete! The UI cache has been updated.');
+        return 0;
     }
 }

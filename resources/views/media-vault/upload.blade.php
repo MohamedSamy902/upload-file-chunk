@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <title>Advanced File Upload</title>
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    <link rel="stylesheet" href="{{ asset('vendor/advanced-file-upload/advanced-file-upload.css') }}">
+    <link rel="stylesheet" href="{{ asset('vendor/media-vault/media-vault.css') }}">
 </head>
 <body>
     <h2>Advanced File Upload</h2>
@@ -14,6 +14,6 @@
         <div class="afu-progress-bar-inner" id="afu-progress-bar-inner"></div>
     </div>
     <div id="afu-status"></div>
-    <script src="{{ asset('vendor/advanced-file-upload/advanced-file-upload.js') }}"></script>
+    <script src="{{ asset('vendor/media-vault/media-vault.js') }}"></script>
 </body>
 </html>

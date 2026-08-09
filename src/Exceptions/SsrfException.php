@@ -1,6 +1,6 @@
 <?php
 
-namespace MohamedSamy902\AdvancedFileUpload\Exceptions;
+namespace MohamedSamy902\LaravelMediaVault\Exceptions;
 
 use RuntimeException;
 

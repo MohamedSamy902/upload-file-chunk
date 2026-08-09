@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-namespace MohamedSamy902\AdvancedFileUpload\Tests\Feature;
+namespace MohamedSamy902\LaravelMediaVault\Tests\Feature;
 
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
-use MohamedSamy902\AdvancedFileUpload\Tests\TestCase;
-use MohamedSamy902\AdvancedFileUpload\ValueObjects\UploadResult;
+use MohamedSamy902\LaravelMediaVault\Tests\TestCase;
+use MohamedSamy902\LaravelMediaVault\ValueObjects\UploadResult;
 
 class UploadResultTest extends TestCase
 {
@@ -17,7 +17,7 @@ class UploadResultTest extends TestCase
 
         $file = UploadedFile::fake()->create('document.pdf', 100);
         
-        $service = $this->app->make(\MohamedSamy902\AdvancedFileUpload\Contracts\FileUploadContract::class);
+        $service = $this->app->make(\MohamedSamy902\LaravelMediaVault\Contracts\MediaVaultContract::class);
         $result = $service->upload($file);
 
         $this->assertInstanceOf(UploadResult::class, $result);

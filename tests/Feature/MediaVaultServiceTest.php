@@ -2,27 +2,27 @@
 
 declare(strict_types=1);
 
-namespace MohamedSamy902\AdvancedFileUpload\Tests\Feature;
+namespace MohamedSamy902\LaravelMediaVault\Tests\Feature;
 
-use MohamedSamy902\AdvancedFileUpload\Services\FileUploadService;
-use MohamedSamy902\AdvancedFileUpload\Tests\TestCase;
-use MohamedSamy902\AdvancedFileUpload\ValueObjects\UploadResult;
+use MohamedSamy902\LaravelMediaVault\Services\MediaVaultService;
+use MohamedSamy902\LaravelMediaVault\Tests\TestCase;
+use MohamedSamy902\LaravelMediaVault\ValueObjects\UploadResult;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Exception;
 
-class FileUploadServiceTest extends TestCase
+class MediaVaultServiceTest extends TestCase
 {
-    protected FileUploadService $service;
-    protected FileUploadService $urlService;
+    protected MediaVaultService $service;
+    protected MediaVaultService $urlService;
 
     protected function setUp(): void
     {
         parent::setUp();
         Storage::fake('public');
         // Default service uses the real SSRF validator (for non-URL tests)
-        $this->service    = $this->app->make(FileUploadService::class);
+        $this->service    = $this->app->make(MediaVaultService::class);
         // URL service bypasses DNS resolution — suitable for faked HTTP calls
         $this->urlService = $this->makeService($this->noopSsrf());
     }
@@ -102,11 +102,11 @@ class FileUploadServiceTest extends TestCase
         // We still need to bypass the cloud dependency guard since the real adapter
         // class is not installed in the dev environment.
         $service = new class(
-            $this->app->make(\MohamedSamy902\AdvancedFileUpload\Services\UrlDownloader::class),
-            $this->app->make(\MohamedSamy902\AdvancedFileUpload\Services\FileValidator::class),
-            $this->app->make(\MohamedSamy902\AdvancedFileUpload\Services\StorageManager::class),
-            $this->app->make(\MohamedSamy902\AdvancedFileUpload\Contracts\QuotaManagerContract::class),
-        ) extends FileUploadService {
+            $this->app->make(\MohamedSamy902\LaravelMediaVault\Services\UrlDownloader::class),
+            $this->app->make(\MohamedSamy902\LaravelMediaVault\Services\FileValidator::class),
+            $this->app->make(\MohamedSamy902\LaravelMediaVault\Services\StorageManager::class),
+            $this->app->make(\MohamedSamy902\LaravelMediaVault\Contracts\QuotaManagerContract::class),
+        ) extends MediaVaultService {
             protected function assertCloudDependenciesInstalled(string $disk): void {}
         };
 
@@ -128,7 +128,7 @@ class FileUploadServiceTest extends TestCase
 
     public function test_upload_with_no_folder_uses_base_path_only(): void
     {
-        $this->app['config']->set('file-upload.storage.default_folder', null);
+        $this->app['config']->set('media-vault.storage.default_folder', null);
         $file   = UploadedFile::fake()->create('flat.pdf', 100, 'application/pdf');
         $result = $this->service->upload($file, ['folder_name' => null]);
 
@@ -190,7 +190,7 @@ class FileUploadServiceTest extends TestCase
     {
         $this->expectException(Exception::class);
 
-        $this->app['config']->set('file-upload.validation.custom_fields.file', 'required|file|max:1');
+        $this->app['config']->set('media-vault.validation.custom_fields.file', 'required|file|max:1');
         $file = UploadedFile::fake()->create('big.pdf', 5000, 'application/pdf');
 
         $this->service->upload($file);
@@ -300,7 +300,7 @@ class FileUploadServiceTest extends TestCase
     {
         $this->expectException(Exception::class);
 
-        $this->app['config']->set('file-upload.url_upload.max_size_bytes', 100);
+        $this->app['config']->set('media-vault.url_upload.max_size_bytes', 100);
 
         Http::fake([
             'https://cdn.example.com/huge.jpg' => Http::response(
@@ -390,7 +390,7 @@ class FileUploadServiceTest extends TestCase
 
     public function test_simple_download_mode_works(): void
     {
-        $this->app['config']->set('file-upload.url_download.chunked', false);
+        $this->app['config']->set('media-vault.url_download.chunked', false);
 
         Http::fake([
             'https://cdn.example.com/photo.jpg' => Http::response(str_repeat('d', 1024), 200, [
@@ -411,7 +411,7 @@ class FileUploadServiceTest extends TestCase
 
     public function test_deletes_file_by_path_without_database(): void
     {
-        $this->app['config']->set('file-upload.database.enabled', false);
+        $this->app['config']->set('media-vault.database.enabled', false);
 
         $file   = UploadedFile::fake()->create('todelete.pdf', 50, 'application/pdf');
         $result = $this->service->upload($file);
@@ -423,7 +423,7 @@ class FileUploadServiceTest extends TestCase
 
     public function test_delete_returns_success_status(): void
     {
-        $this->app['config']->set('file-upload.database.enabled', false);
+        $this->app['config']->set('media-vault.database.enabled', false);
 
         $file         = UploadedFile::fake()->create('todelete2.pdf', 50, 'application/pdf');
         $result       = $this->service->upload($file);
@@ -435,7 +435,7 @@ class FileUploadServiceTest extends TestCase
 
     public function test_deletes_multiple_files(): void
     {
-        $this->app['config']->set('file-upload.database.enabled', false);
+        $this->app['config']->set('media-vault.database.enabled', false);
 
         $paths = [];
         foreach (['a.pdf', 'b.pdf', 'c.pdf'] as $name) {
@@ -454,15 +454,15 @@ class FileUploadServiceTest extends TestCase
     public function test_delete_throws_on_nonexistent_file_without_database(): void
     {
         $this->expectException(Exception::class);
-        $this->app['config']->set('file-upload.database.enabled', false);
+        $this->app['config']->set('media-vault.database.enabled', false);
 
         $this->service->delete('uploads/nonexistent/ghost.jpg');
     }
 
     public function test_deletes_thumbnails_even_if_thumbnails_disabled(): void
     {
-        $this->app['config']->set('file-upload.database.enabled', false);
-        $this->app['config']->set('file-upload.thumbnails.enabled', true);
+        $this->app['config']->set('media-vault.database.enabled', false);
+        $this->app['config']->set('media-vault.thumbnails.enabled', true);
 
         $file = UploadedFile::fake()->image('test.jpg', 600, 600);
         $result = $this->service->upload($file, ['folder_name' => 'uploads']);
@@ -475,7 +475,7 @@ class FileUploadServiceTest extends TestCase
         Storage::disk('public')->assertExists(dirname($result->path) . '/thumb_small_' . basename($result->path));
 
         // Now disable thumbnails in config
-        $this->app['config']->set('file-upload.thumbnails.enabled', false);
+        $this->app['config']->set('media-vault.thumbnails.enabled', false);
 
         // Delete the file
         $this->service->delete($result->path);
@@ -488,7 +488,7 @@ class FileUploadServiceTest extends TestCase
     public function test_delete_without_database_requires_string_path(): void
     {
         $this->expectException(Exception::class);
-        $this->app['config']->set('file-upload.database.enabled', false);
+        $this->app['config']->set('media-vault.database.enabled', false);
 
         $this->service->delete(999); // numeric ID not allowed without DB
     }
@@ -499,8 +499,8 @@ class FileUploadServiceTest extends TestCase
 
     public function test_returns_cdn_url_when_cdn_enabled(): void
     {
-        $this->app['config']->set('file-upload.storage.cdn.enabled', true);
-        $this->app['config']->set('file-upload.storage.cdn.url', 'https://cdn.myapp.com');
+        $this->app['config']->set('media-vault.storage.cdn.enabled', true);
+        $this->app['config']->set('media-vault.storage.cdn.url', 'https://cdn.myapp.com');
 
         $file   = UploadedFile::fake()->create('asset.pdf', 50, 'application/pdf');
         $result = $this->service->upload($file);
@@ -510,7 +510,7 @@ class FileUploadServiceTest extends TestCase
 
     public function test_returns_storage_url_when_cdn_disabled(): void
     {
-        $this->app['config']->set('file-upload.storage.cdn.enabled', false);
+        $this->app['config']->set('media-vault.storage.cdn.enabled', false);
 
         $file   = UploadedFile::fake()->create('asset2.pdf', 50, 'application/pdf');
         $result = $this->service->upload($file);

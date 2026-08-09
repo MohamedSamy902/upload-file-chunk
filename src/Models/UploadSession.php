@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace MohamedSamy902\AdvancedFileUpload\Models;
+namespace MohamedSamy902\LaravelMediaVault\Models;
 
 use Illuminate\Database\Eloquent\Model;
 
@@ -26,8 +26,10 @@ use Illuminate\Database\Eloquent\Model;
  * @property string      $status          pending | assembling | complete | failed
  * @property string|null $assembled_path  Storage path after all chunks are assembled
  * @property \Illuminate\Support\Carbon|null $expires_at
+ * @property \Illuminate\Support\Carbon|null $deleted_at
  * @property \Illuminate\Support\Carbon|null $created_at
  * @property \Illuminate\Support\Carbon|null $updated_at
+ * @mixin \Illuminate\Database\Eloquent\Builder<static>
  */
 class UploadSession extends Model
 {
@@ -48,6 +50,7 @@ class UploadSession extends Model
         'expires_at',
     ];
 
+    /** @var array<string, string> */
     protected $casts = [
         'received_chunks' => 'array',
         'expires_at'      => 'datetime',

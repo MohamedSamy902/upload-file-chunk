@@ -2,32 +2,33 @@
 
 declare(strict_types=1);
 
-    namespace MohamedSamy902\AdvancedFileUpload\Http\Controllers;
+    namespace MohamedSamy902\LaravelMediaVault\Http\Controllers;
 
     use Illuminate\Http\JsonResponse;
     use Illuminate\Http\RedirectResponse;
     use Illuminate\Http\Request;
     use Illuminate\Routing\Controller;
-    use MohamedSamy902\AdvancedFileUpload\Contracts\FileRepositoryInterface;
-    use MohamedSamy902\AdvancedFileUpload\Models\UploadSession;
-    use MohamedSamy902\AdvancedFileUpload\Models\FileUpload;
+    use MohamedSamy902\LaravelMediaVault\Contracts\FileRepositoryContract;
+    use MohamedSamy902\LaravelMediaVault\Models\UploadSession;
+    use MohamedSamy902\LaravelMediaVault\Models\FileUpload;
     use Illuminate\Pagination\LengthAwarePaginator;
     use Illuminate\Support\Facades\Storage;
     use Illuminate\Support\Facades\Auth;
-    use MohamedSamy902\AdvancedFileUpload\Security\BulkDeletionGuard;
+    use MohamedSamy902\LaravelMediaVault\Security\BulkDeletionGuard;
+    use MohamedSamy902\LaravelMediaVault\Services\ResumableUploadService;
 
     class MediaManagerController extends Controller
     {
-        public function __construct(protected FileRepositoryInterface $repository)
+        public function __construct(protected FileRepositoryContract $repository)
         {
         }
 
         /**
          * Dashboard overview with stats.
          */
-        public function index(): \Illuminate\View\View
+        public function index(): \Illuminate\Contracts\View\View
         {
-            $config = config('file-upload');
+            $config = config('media-vault');
             $dbEnabled = $config['database']['enabled'] ?? false;
 
             $stats = $this->repository->getStats();
@@ -44,15 +45,15 @@ declare(strict_types=1);
                 $stats['failed_sessions'] = 0;
             }
 
-            return view('advanced-file-upload::dashboard.index', compact('stats', 'config'));
+            return view('media-vault::dashboard.index', compact('stats', 'config'));
         }
 
         /**
          * Media library with filtering.
          */
-        public function media(Request $request): \Illuminate\View\View
+        public function media(Request $request): \Illuminate\Contracts\View\View
         {
-            $config    = config('file-upload');
+            $config    = config('media-vault');
             $dbEnabled = $config['database']['enabled'] ?? false;
 
             $filter = $request->input('filter', 'all'); 
@@ -123,18 +124,18 @@ declare(strict_types=1);
 
             $modelFilter = null;
 
-            return view('advanced-file-upload::dashboard.media', compact(
+            return view('media-vault::dashboard.media', compact(
                 'files', 'filter', 'disk', 'search', 'disks', 'dbEnabled', 'models', 'modelFilter', 'stats'
             ));
         }
 
-        public function config(): \Illuminate\View\View
+        public function config(): \Illuminate\Contracts\View\View
         {
-            $config = config('file-upload');
-            $configPath = config_path('file-upload.php');
+            $config = config('media-vault');
+            $configPath = config_path('media-vault.php');
             $isPublished = file_exists($configPath);
 
-            return view('advanced-file-upload::dashboard.config', compact('config', 'configPath', 'isPublished'));
+            return view('media-vault::dashboard.config', compact('config', 'configPath', 'isPublished'));
         }
 
         public function saveConfig(Request $request): RedirectResponse
@@ -143,13 +144,13 @@ declare(strict_types=1);
             return back()->with('success', 'Configuration saved.');
         }
 
-        public function sessions(Request $request): \Illuminate\View\View
+        public function sessions(Request $request): \Illuminate\Contracts\View\View
         {
             $status = $request->input('status', 'all');
 
-            if (!config('file-upload.database.enabled', true)) {
+            if (!config('media-vault.database.enabled', true)) {
                 $sessions = new \Illuminate\Pagination\LengthAwarePaginator([], 0, 20, 1, ['path' => $request->url()]);
-                return view('advanced-file-upload::dashboard.sessions', compact('sessions', 'status'));
+                return view('media-vault::dashboard.sessions', compact('sessions', 'status'));
             }
 
             $query = UploadSession::latest();
@@ -160,7 +161,7 @@ declare(strict_types=1);
 
             $sessions = $query->paginate(20)->withQueryString();
 
-            return view('advanced-file-upload::dashboard.sessions', compact('sessions', 'status'));
+            return view('media-vault::dashboard.sessions', compact('sessions', 'status'));
         }
 
         public function destroy(string $encodedPath): JsonResponse
@@ -199,7 +200,7 @@ declare(strict_types=1);
             $paths = array_map(fn($encoded) => base64_decode((string) $encoded), $encodedPaths);
             $paths = array_filter($paths, fn($path) => !str_contains($path, '../') && !str_contains($path, '..\\') && !str_contains($path, "\0"));
 
-            if (config('file-upload.database.enabled', true)) {
+            if (config('media-vault.database.enabled', true)) {
                 $query = FileUpload::withTrashed()->whereIn('path', $paths);
                 $paths = $query->pluck('path')->toArray();
             }
@@ -260,7 +261,7 @@ declare(strict_types=1);
 
             // Run the scan command in the background to prevent timeouts on large disks.
             // The command will update the cache, and the UI will read from it on next load.
-            \Illuminate\Support\Facades\Artisan::queue('file-upload:scan');
+            \Illuminate\Support\Facades\Artisan::queue('media-vault:scan');
             
             return response()->json([
                 'status' => true,
@@ -270,6 +271,39 @@ declare(strict_types=1);
             ]);
         }
 
+        public function upload(Request $request, \MohamedSamy902\LaravelMediaVault\Contracts\MediaVaultContract $uploader): JsonResponse
+        {
+            try {
+                $result = $uploader->upload($request);
+                if (is_array($result) && isset($result['status'])) {
+                    return response()->json($result);
+                }
+                return response()->json([
+                    'status' => true,
+                    'result' => $result,
+                ]);
+            } catch (\Exception $e) {
+                return response()->json([
+                    'status'  => false,
+                    'message' => $e->getMessage(),
+                ], 400);
+            }
+        }
+
+        public function sessionStatus(string $sessionId, ResumableUploadService $resumableService): JsonResponse
+        {
+            try {
+                $statusData = $resumableService->getSession($sessionId);
+                return response()->json(array_merge(['status' => true], $statusData));
+            } catch (\Exception $e) {
+                return response()->json([
+                    'status'     => false,
+                    'is_expired' => true,
+                    'message'    => $e->getMessage(),
+                ], 404);
+            }
+        }
+
         private function isUnauthorizedToModify(string $path): bool
         {
             // Prevent basic path traversal and null byte injection
@@ -277,7 +311,7 @@ declare(strict_types=1);
                 return true;
             }
 
-            if (config('file-upload.database.enabled', true)) {
+            if (config('media-vault.database.enabled', true)) {
                 $file = FileUpload::withTrashed()->where('path', $path)->first();
                 
                 // File must exist in the database to be managed

@@ -19,6 +19,10 @@ return new class extends Migration
 {
     public function up(): void
     {
+        if (Schema::hasTable('file_uploads')) {
+            return;
+        }
+
         Schema::create('file_uploads', function (Blueprint $table) {
             $table->id();
             $table->string('original_name');

@@ -1,9 +1,9 @@
 <?php
 
-namespace MohamedSamy902\AdvancedFileUpload\Tests\Unit;
+namespace MohamedSamy902\LaravelMediaVault\Tests\Unit;
 
-use MohamedSamy902\AdvancedFileUpload\Tests\TestCase;
-use MohamedSamy902\AdvancedFileUpload\ValueObjects\UploadResult;
+use MohamedSamy902\LaravelMediaVault\Tests\TestCase;
+use MohamedSamy902\LaravelMediaVault\ValueObjects\UploadResult;
 
 class UploadResultTest extends TestCase
 {

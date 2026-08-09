@@ -1,10 +1,10 @@
 <?php
 
-namespace MohamedSamy902\AdvancedFileUpload\Tests\Unit;
+namespace MohamedSamy902\LaravelMediaVault\Tests\Unit;
 
-use MohamedSamy902\AdvancedFileUpload\Exceptions\SsrfException;
-use MohamedSamy902\AdvancedFileUpload\Security\SsrfValidator;
-use MohamedSamy902\AdvancedFileUpload\Tests\TestCase;
+use MohamedSamy902\LaravelMediaVault\Exceptions\SsrfException;
+use MohamedSamy902\LaravelMediaVault\Security\SsrfValidator;
+use MohamedSamy902\LaravelMediaVault\Tests\TestCase;
 
 class SsrfValidatorTest extends TestCase
 {
@@ -153,7 +153,7 @@ class SsrfValidatorTest extends TestCase
 
     public function test_blocks_domain_not_in_allowlist(): void
     {
-        $this->app['config']->set('file-upload.url_upload.allowed_domains', ['cdn.myapp.com']);
+        $this->app['config']->set('media-vault.url_upload.allowed_domains', ['cdn.myapp.com']);
 
         $this->expectException(SsrfException::class);
         $this->validator->validate('https://evil.com/file.jpg');
@@ -161,7 +161,7 @@ class SsrfValidatorTest extends TestCase
 
     public function test_allows_domain_in_allowlist(): void
     {
-        $this->app['config']->set('file-upload.url_upload.allowed_domains', ['cdn.myapp.com']);
+        $this->app['config']->set('media-vault.url_upload.allowed_domains', ['cdn.myapp.com']);
 
         // cdn.myapp.com passes allowlist, then proceeds to DNS check
         // In a unit test we can't resolve real DNS, so we assert the allowlist
@@ -176,7 +176,7 @@ class SsrfValidatorTest extends TestCase
 
     public function test_empty_allowlist_allows_all_public_domains(): void
     {
-        $this->app['config']->set('file-upload.url_upload.allowed_domains', []);
+        $this->app['config']->set('media-vault.url_upload.allowed_domains', []);
 
         // With an empty allowlist, any public domain should pass the allowlist check.
         // In a test environment DNS may not resolve, so we accept either:

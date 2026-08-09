@@ -1,4 +1,4 @@
-@extends('advanced-file-upload::dashboard.layout')
+@extends('media-vault::dashboard.layout')
 
 @section('title', 'Media Library')
 @section('page-title', 'Media Library')
@@ -52,13 +52,13 @@
 <div class="filter-bar" style="flex-wrap: wrap; gap: 12px;">
     <div class="filter-pills" style="flex: 1; min-width: 300px;">
         @foreach(['all' => 'All', 'images' => 'Images', 'videos' => 'Videos', 'documents' => 'Documents', 'used' => 'Used', 'unused' => 'Unused', 'deleted' => 'Deleted'] as $key => $label)
-            <a href="{{ route('advanced-file-upload.media', ['filter' => $key, 'model_type' => $modelFilter ?? '']) }}"
+            <a href="{{ route('media-vault.media', ['filter' => $key, 'model_type' => $modelFilter ?? '']) }}"
                class="filter-pill {{ $filter === $key ? 'active' : '' }} pjax-link">
                 {{ $label }}
             </a>
         @endforeach
     </div>
-    <form id="media-filter-form" method="GET" action="{{ route('advanced-file-upload.media') }}" class="pjax-form" style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;">
+    <form id="media-filter-form" method="GET" action="{{ route('media-vault.media') }}" class="pjax-form" style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;">
         <input type="hidden" name="filter" value="{{ $filter }}">
         
         @if(isset($models) && count($models) > 0)
@@ -394,7 +394,7 @@
         if (ids.length === 0) return;
 
         // Fetch preview
-        fetch('{{ route("advanced-file-upload.media.bulk-destroy-preview") }}', {
+        fetch('{{ route("media-vault.media.bulk-destroy-preview") }}', {
             method: 'POST',
             headers: { 
                 'X-CSRF-TOKEN': CSRF, 
@@ -433,7 +433,7 @@
                 confirmButtonText: 'Yes, proceed!'
             }).then((result) => {
                 if (result.isConfirmed) {
-                    const url = force ? '{{ route("advanced-file-upload.media.bulk-force-destroy") }}' : '{{ route("advanced-file-upload.media.bulk-destroy") }}';
+                    const url = force ? '{{ route("media-vault.media.bulk-force-destroy") }}' : '{{ route("media-vault.media.bulk-destroy") }}';
                     fetch(url, {
                         method: 'POST',
                         headers: { 

@@ -1,4 +1,4 @@
-@extends('advanced-file-upload::dashboard.layout')
+@extends('media-vault::dashboard.layout')
 
 @section('title', 'Upload Sessions')
 @section('page-title', 'Upload Sessions')
@@ -7,7 +7,7 @@
 <div class="filter-bar">
     <div class="filter-pills">
         @foreach(['all' => 'All', 'pending' => 'Pending', 'assembling' => 'Assembling', 'complete' => 'Complete', 'failed' => 'Failed'] as $key => $label)
-            <a href="{{ route('advanced-file-upload.sessions', ['status' => $key]) }}"
+            <a href="{{ route('media-vault.sessions', ['status' => $key]) }}"
                class="filter-pill {{ $status === $key ? 'active' : '' }}">
                 {{ $label }}
             </a>

@@ -17,19 +17,32 @@ return [
     ],
 
     // =========================================================================
+    // Chunking & Resumable Upload Settings
+    // =========================================================================
+
+    'chunking' => [
+        // Default chunk size in bytes (5 MB = 5242880 bytes)
+        'default_chunk_size' => env('MEDIA_VAULT_CHUNK_SIZE', 5242880),
+
+        // Custom temporary directory for storing active chunk sessions.
+        // null defaults to storage_path('app/chunks') for disk safety.
+        'temp_directory' => env('MEDIA_VAULT_CHUNK_TEMP_DIR', null),
+    ],
+
+    // =========================================================================
     // Validation rules (Laravel validation syntax)
     // =========================================================================
 
     'validation' => [
-        'image'    => 'required|image|mimes:jpeg,png,jpg,gif,webp,svg|max:2048',
-        'video'    => 'required|mimes:mp4,mov,avi,mkv,webm|max:10240',
-        'audio'    => 'required|mimes:mp3,wav,ogg|max:5120',
-        'document' => 'required|mimes:pdf,doc,docx,xls,xlsx,ppt,pptx,txt|max:5120',
-        'other'    => 'required|max:5120',
+        'image'    => 'required|image|mimes:jpeg,png,jpg,gif,webp,svg|max:51200',
+        'video'    => 'required|mimes:mp4,mov,avi,mkv,webm,flv|max:5242880',
+        'audio'    => 'required|mimes:mp3,wav,ogg,m4a,flac|max:512000',
+        'document' => 'required|mimes:pdf,doc,docx,xls,xlsx,ppt,pptx,txt,csv,json,zip,rar,7z|max:512000',
+        'other'    => 'required|file|max:5242880',
         'custom_fields' => [
-            'file'    => 'required|file|mimes:jpeg,png,jpg,gif,webp,svg,pdf,doc,docx,mp4,mov,avi,mkv,webm,mp3,wav,ogg|max:10240',
+            'file'    => 'required|file|max:5242880',
             'files'   => 'required|array',
-            'files.*' => 'required|file|mimes:jpeg,png,jpg,gif,webp,svg,pdf,doc,docx,mp4,mov,avi,mkv,webm,mp3,wav,ogg|max:10240',
+            'files.*' => 'required|file|max:5242880',
         ],
     ],
 
@@ -161,7 +174,7 @@ return [
 
     'database' => [
         'enabled'     => env('FILE_UPLOAD_DB_ENABLED', true),
-        'model'       => \MohamedSamy902\AdvancedFileUpload\Models\FileUpload::class,
+        'model'       => \MohamedSamy902\LaravelMediaVault\Models\FileUpload::class,
         'table'       => 'file_uploads',
         'prune_after' => 30,   // Days before pruning orphaned records (null = never)
     ],
@@ -200,7 +213,7 @@ return [
     // =========================================================================
 
     'temp_url' => [
-        'route_prefix' => 'file-uploads',
+        'route_prefix' => 'media-vault-urls',
         'middleware'   => [],
     ],
 
@@ -228,8 +241,8 @@ return [
     // =========================================================================
 
     'ui' => [
-        // Route prefix for the dashboard (e.g. /advanced-file-upload)
-        'route_prefix' => env('FILE_UPLOAD_UI_PREFIX', 'advanced-file-upload'),
+        // Route prefix for the dashboard (e.g. /media-vault)
+        'route_prefix' => env('FILE_UPLOAD_UI_PREFIX', 'media-vault'),
         // Middleware applied to all dashboard routes
         // Add 'auth' to require login, or a custom middleware like 'admin'
         'middleware'   => ['web'],

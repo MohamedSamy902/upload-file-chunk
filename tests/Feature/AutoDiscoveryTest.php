@@ -2,15 +2,15 @@
 
 declare(strict_types=1);
 
-namespace MohamedSamy902\AdvancedFileUpload\Tests\Feature;
+namespace MohamedSamy902\LaravelMediaVault\Tests\Feature;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
-use MohamedSamy902\AdvancedFileUpload\Services\FileUsageScanner;
-use MohamedSamy902\AdvancedFileUpload\Services\ModelScanner;
-use MohamedSamy902\AdvancedFileUpload\Tests\TestCase;
+use MohamedSamy902\LaravelMediaVault\Services\FileUsageScanner;
+use MohamedSamy902\LaravelMediaVault\Services\ModelScanner;
+use MohamedSamy902\LaravelMediaVault\Tests\TestCase;
 
 class AutoDiscoveryTest extends TestCase
 {
@@ -55,7 +55,7 @@ class AutoDiscoveryTest extends TestCase
         ]);
 
         // 2. Mock MediaSourceManager
-        $sourceManager = $this->createMock(\MohamedSamy902\AdvancedFileUpload\Services\MediaSourceManager::class);
+        $sourceManager = $this->createMock(\MohamedSamy902\LaravelMediaVault\Services\MediaSourceManager::class);
         $sourceManager->method('getRegisteredModels')->willReturn([TestProduct::class]);
         $sourceManager->method('getModelFields')->willReturn(TestProduct::uploadableFiles());
 

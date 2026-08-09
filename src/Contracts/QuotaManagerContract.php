@@ -1,8 +1,8 @@
 <?php
 
-namespace MohamedSamy902\AdvancedFileUpload\Contracts;
+namespace MohamedSamy902\LaravelMediaVault\Contracts;
 
-use MohamedSamy902\AdvancedFileUpload\ValueObjects\QuotaInfo;
+use MohamedSamy902\LaravelMediaVault\ValueObjects\QuotaInfo;
 
 interface QuotaManagerContract
 {
@@ -49,4 +49,13 @@ interface QuotaManagerContract
      * @return QuotaInfo
      */
     public function usage(int $userId): QuotaInfo;
+
+    /**
+     * Check if a user has enough storage quota remaining for the specified byte size.
+     *
+     * @param  int|string  $userId
+     * @param  int  $bytes
+     * @return bool
+     */
+    public function hasAvailableSpace(int|string $userId, int $bytes): bool;
 }

@@ -1,6 +1,6 @@
 <?php
 
-namespace MohamedSamy902\AdvancedFileUpload\ValueObjects;
+namespace MohamedSamy902\LaravelMediaVault\ValueObjects;
 
 use ArrayAccess;
 use JsonSerializable;
@@ -10,9 +10,14 @@ use JsonSerializable;
  *
  * Implements ArrayAccess for backward compatibility so existing code
  * that uses $result['path'] continues to work without changes.
+ *
+ * @implements ArrayAccess<string, mixed>
  */
 readonly class UploadResult implements ArrayAccess, JsonSerializable
 {
+    /**
+     * @param array<string, string> $thumbnailUrls
+     */
     public function __construct(
         public bool    $status,
         public string  $originalName,
@@ -64,6 +69,9 @@ readonly class UploadResult implements ArrayAccess, JsonSerializable
     // JsonSerializable
     // -------------------------------------------------------------------------
 
+    /**
+     * @return array<string, mixed>
+     */
     #[\Override]
     public function jsonSerialize(): array
     {

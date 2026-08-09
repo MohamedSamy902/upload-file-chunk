@@ -1,10 +1,10 @@
 <?php
 
-namespace MohamedSamy902\AdvancedFileUpload\Tests\Feature;
+namespace MohamedSamy902\LaravelMediaVault\Tests\Feature;
 
-use MohamedSamy902\AdvancedFileUpload\Models\FileUpload;
-use MohamedSamy902\AdvancedFileUpload\Security\BulkDeletionGuard;
-use MohamedSamy902\AdvancedFileUpload\Tests\TestCase;
+use MohamedSamy902\LaravelMediaVault\Models\FileUpload;
+use MohamedSamy902\LaravelMediaVault\Security\BulkDeletionGuard;
+use MohamedSamy902\LaravelMediaVault\Tests\TestCase;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 class SafetyNetTest extends TestCase
@@ -14,8 +14,7 @@ class SafetyNetTest extends TestCase
     protected function defineEnvironment($app): void
     {
         parent::defineEnvironment($app);
-        $app['config']->set('file-upload.database.enabled', true);
-        $app['config']->set('file-upload.ui.allow_anonymous_management', true);
+        $app['config']->set('media-vault.database.enabled', true);
     }
     
     protected function defineDatabaseMigrations()
@@ -25,7 +24,7 @@ class SafetyNetTest extends TestCase
 
     public function test_bulk_destroy_fails_without_preview_token()
     {
-        $response = $this->postJson(route('advanced-file-upload.media.bulk-destroy'), [
+        $response = $this->postJson(route('media-vault.media.bulk-destroy'), [
             'ids' => ['test'] // Old API style
         ]);
 
@@ -37,7 +36,7 @@ class SafetyNetTest extends TestCase
     {
         $file1 = FileUpload::create(['name' => 'f1', 'path' => 'f1.jpg', 'original_name' => 'f1', 'disk' => 'public', 'mime_type' => 'image/jpeg', 'type' => 'image', 'size' => 100]);
         
-        $response = $this->postJson(route('advanced-file-upload.media.bulk-destroy-preview'), [
+        $response = $this->postJson(route('media-vault.media.bulk-destroy-preview'), [
             'ids' => [base64_encode($file1->path)]
         ]);
 
@@ -48,12 +47,12 @@ class SafetyNetTest extends TestCase
 
     public function test_threshold_warning_is_triggered_on_large_deletions()
     {
-        $this->app['config']->set('file-upload.security.bulk_delete_warning_threshold', 2);
+        $this->app['config']->set('media-vault.security.bulk_delete_warning_threshold', 2);
         
         $file1 = FileUpload::create(['name' => 'f1', 'path' => 'f1.jpg', 'original_name' => 'f1', 'disk' => 'public', 'mime_type' => 'image/jpeg', 'type' => 'image', 'size' => 100]);
         $file2 = FileUpload::create(['name' => 'f2', 'path' => 'f2.jpg', 'original_name' => 'f2', 'disk' => 'public', 'mime_type' => 'image/jpeg', 'type' => 'image', 'size' => 100]);
 
-        $response = $this->postJson(route('advanced-file-upload.media.bulk-destroy-preview'), [
+        $response = $this->postJson(route('media-vault.media.bulk-destroy-preview'), [
             'ids' => [base64_encode($file1->path), base64_encode($file2->path)]
         ]);
 
@@ -74,7 +73,7 @@ class SafetyNetTest extends TestCase
         
         // Simulate a specific IP and generate token
         $previewResponse = $this->withServerVariables(['REMOTE_ADDR' => '192.168.1.1'])
-                                ->postJson(route('advanced-file-upload.media.bulk-destroy-preview'), [
+                                ->postJson(route('media-vault.media.bulk-destroy-preview'), [
             'ids' => [base64_encode($file->path)]
         ]);
         
@@ -82,7 +81,7 @@ class SafetyNetTest extends TestCase
 
         // Try to execute from a different IP
         $executeResponse = $this->withServerVariables(['REMOTE_ADDR' => '192.168.1.2'])
-                                ->postJson(route('advanced-file-upload.media.bulk-destroy'), [
+                                ->postJson(route('media-vault.media.bulk-destroy'), [
             'token' => $token
         ]);
 
@@ -94,11 +93,11 @@ class SafetyNetTest extends TestCase
     {
         // Route has throttle:10,1 (10 requests per minute)
         for ($i = 0; $i < 10; $i++) {
-            $this->postJson(route('advanced-file-upload.media.bulk-destroy'), ['token' => 'fake-token']);
+            $this->postJson(route('media-vault.media.bulk-destroy'), ['token' => 'fake-token']);
         }
         
         // The 11th request should be rate limited (429)
-        $response = $this->postJson(route('advanced-file-upload.media.bulk-destroy'), ['token' => 'fake-token']);
+        $response = $this->postJson(route('media-vault.media.bulk-destroy'), ['token' => 'fake-token']);
         $response->assertStatus(429);
     }
 
@@ -106,18 +105,18 @@ class SafetyNetTest extends TestCase
     {
         $file = FileUpload::create(['name' => 'f1', 'path' => 'f1.jpg', 'original_name' => 'f1', 'disk' => 'public', 'mime_type' => 'image/jpeg', 'type' => 'image', 'size' => 100]);
         
-        $previewResponse = $this->postJson(route('advanced-file-upload.media.bulk-destroy-preview'), [
+        $previewResponse = $this->postJson(route('media-vault.media.bulk-destroy-preview'), [
             'ids' => [base64_encode($file->path)]
         ]);
         
         $token = $previewResponse->json('preview.token');
 
         // First use should succeed
-        $response1 = $this->postJson(route('advanced-file-upload.media.bulk-destroy'), ['token' => $token]);
+        $response1 = $this->postJson(route('media-vault.media.bulk-destroy'), ['token' => $token]);
         $response1->assertStatus(200);
 
         // Second use should fail
-        $response2 = $this->postJson(route('advanced-file-upload.media.bulk-destroy'), ['token' => $token]);
+        $response2 = $this->postJson(route('media-vault.media.bulk-destroy'), ['token' => $token]);
         $response2->assertStatus(400)
                   ->assertJson(['message' => 'Invalid or expired bulk deletion token. Please preview again.']);
     }
@@ -127,7 +126,7 @@ class SafetyNetTest extends TestCase
         $file1 = FileUpload::create(['name' => 'f1', 'path' => 'f1.jpg', 'original_name' => 'f1', 'disk' => 'public', 'mime_type' => 'image/jpeg', 'type' => 'image', 'size' => 100]);
         
         // Preview with only file1
-        $previewResponse = $this->postJson(route('advanced-file-upload.media.bulk-destroy-preview'), [
+        $previewResponse = $this->postJson(route('media-vault.media.bulk-destroy-preview'), [
             'ids' => [base64_encode($file1->path)]
         ]);
         
@@ -137,7 +136,7 @@ class SafetyNetTest extends TestCase
         $file2 = FileUpload::create(['name' => 'f2', 'path' => 'f2.jpg', 'original_name' => 'f2', 'disk' => 'public', 'mime_type' => 'image/jpeg', 'type' => 'image', 'size' => 100]);
 
         // Execute using the old token
-        $response = $this->postJson(route('advanced-file-upload.media.bulk-destroy'), ['token' => $token]);
+        $response = $this->postJson(route('media-vault.media.bulk-destroy'), ['token' => $token]);
         $response->assertStatus(200);
 
         // Only file1 should be deleted, file2 remains

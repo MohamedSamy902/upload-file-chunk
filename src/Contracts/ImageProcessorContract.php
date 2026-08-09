@@ -1,6 +1,6 @@
 <?php
 
-namespace MohamedSamy902\AdvancedFileUpload\Contracts;
+namespace MohamedSamy902\LaravelMediaVault\Contracts;
 
 interface ImageProcessorContract
 {
@@ -8,8 +8,8 @@ interface ImageProcessorContract
      * Process an image file and return the encoded binary content.
      *
      * @param  string  $path      Absolute path to the source image
-     * @param  array   $config    Processing config (resize, watermark, filters, convert_to, quality)
-     * @param  array   $options   Per-request overrides (convert_to, quality)
+     * @param  array<string, mixed>   $config    Processing config (resize, watermark, filters, convert_to, quality)
+     * @param  array<string, mixed>   $options   Per-request overrides (convert_to, quality)
      * @return string             Binary image content
      */
     public function process(string $path, array $config, array $options): string;

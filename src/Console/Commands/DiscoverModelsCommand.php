@@ -2,14 +2,14 @@
 
 declare(strict_types=1);
 
-namespace MohamedSamy902\AdvancedFileUpload\Console\Commands;
+namespace MohamedSamy902\LaravelMediaVault\Console\Commands;
 
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
 use ReflectionClass;
 use ReflectionException;
-use MohamedSamy902\AdvancedFileUpload\Traits\HasMediaFields;
+use MohamedSamy902\LaravelMediaVault\Traits\HasMediaFields;
 
 class DiscoverModelsCommand extends Command
 {
@@ -18,7 +18,7 @@ class DiscoverModelsCommand extends Command
      *
      * @var string
      */
-    protected $signature = 'advanced-file-upload:discover-models';
+    protected $signature = 'media-vault:discover-models';
 
     /**
      * The console command description.
@@ -32,7 +32,7 @@ class DiscoverModelsCommand extends Command
      *
      * @return int
      */
-    public function handle()
+    public function handle(): int
     {
         $this->info('Scanning models for HasMediaFields trait...');
 
@@ -64,7 +64,7 @@ class DiscoverModelsCommand extends Command
             }
         }
 
-        $cachePath = base_path('bootstrap/cache/advanced-file-upload-models.php');
+        $cachePath = base_path('bootstrap/cache/media-vault-models.php');
         
         $content = "<?php\n\nreturn " . var_export($models, true) . ";\n";
         File::put($cachePath, $content);

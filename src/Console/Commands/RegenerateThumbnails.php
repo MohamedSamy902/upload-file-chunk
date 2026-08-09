@@ -1,21 +1,21 @@
 <?php
 
-namespace MohamedSamy902\AdvancedFileUpload\Console\Commands;
+namespace MohamedSamy902\LaravelMediaVault\Console\Commands;
 
 use Illuminate\Console\Command;
-use MohamedSamy902\AdvancedFileUpload\Models\FileUpload;
-use MohamedSamy902\AdvancedFileUpload\Contracts\ImageProcessorContract;
+use MohamedSamy902\LaravelMediaVault\Models\FileUpload;
+use MohamedSamy902\LaravelMediaVault\Contracts\ImageProcessorContract;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Log;
 
 class RegenerateThumbnails extends Command
 {
-    protected $signature = 'advanced-file-upload:regenerate-thumbnails {--force : Regenerate even if thumbnails exist}';
+    protected $signature = 'media-vault:regenerate-thumbnails {--force : Regenerate even if thumbnails exist}';
     protected $description = 'Regenerate missing thumbnails for all images in the central repository.';
 
-    public function handle(ImageProcessorContract $processor)
+    public function handle(ImageProcessorContract $processor): int
     {
-        $config = config('file-upload');
+        $config = config('media-vault');
         if (!($config['thumbnails']['enabled'] ?? false)) {
             $this->warn('Thumbnails are disabled in configuration.');
             return 1;
@@ -27,7 +27,7 @@ class RegenerateThumbnails extends Command
             return 1;
         }
 
-        $this->warn('Note: This command only regenerates thumbnails for files tracked in the central FileUpload model.');
+        $this->warn('Note: This command only regenerates thumbnails for files tracked in the central MediaVault model.');
         $this->warn('It does NOT currently support retroactively generating thumbnails for Custom Models (Multi-Source).');
         $this->newLine();
 

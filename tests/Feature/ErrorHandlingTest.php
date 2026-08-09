@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace MohamedSamy902\AdvancedFileUpload\Tests\Feature;
+namespace MohamedSamy902\LaravelMediaVault\Tests\Feature;
 
-use MohamedSamy902\AdvancedFileUpload\Services\FileUploadService;
-use MohamedSamy902\AdvancedFileUpload\Tests\TestCase;
-use MohamedSamy902\AdvancedFileUpload\ValueObjects\UploadResult;
+use MohamedSamy902\LaravelMediaVault\Services\MediaVaultService;
+use MohamedSamy902\LaravelMediaVault\Tests\TestCase;
+use MohamedSamy902\LaravelMediaVault\ValueObjects\UploadResult;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
@@ -17,7 +17,7 @@ use Illuminate\Support\Facades\Storage;
  */
 class ErrorHandlingTest extends TestCase
 {
-    private FileUploadService $service;
+    private MediaVaultService $service;
 
     protected function setUp(): void
     {
@@ -33,7 +33,7 @@ class ErrorHandlingTest extends TestCase
     /** @test */
     public function error_oversized_file_message_is_not_empty(): void
     {
-        $this->app['config']->set('file-upload.validation.custom_fields.file', 'required|file|max:1');
+        $this->app['config']->set('media-vault.validation.custom_fields.file', 'required|file|max:1');
         $file = UploadedFile::fake()->create('huge.pdf', 5000, 'application/pdf');
 
         try {
@@ -84,7 +84,7 @@ class ErrorHandlingTest extends TestCase
     /** @test */
     public function error_delete_nonexistent_file_throws_with_message(): void
     {
-        $this->app['config']->set('file-upload.database.enabled', false);
+        $this->app['config']->set('media-vault.database.enabled', false);
 
         try {
             $this->service->delete('uploads/ghost/nowhere.pdf');
@@ -98,7 +98,7 @@ class ErrorHandlingTest extends TestCase
     /** @test */
     public function error_delete_requires_string_path_without_db(): void
     {
-        $this->app['config']->set('file-upload.database.enabled', false);
+        $this->app['config']->set('media-vault.database.enabled', false);
 
         try {
             $this->service->delete(12345);
@@ -211,7 +211,7 @@ class ErrorHandlingTest extends TestCase
     /** @test */
     public function edge_null_folder_name_uses_base_path_only(): void
     {
-        $this->app['config']->set('file-upload.storage.default_folder', null);
+        $this->app['config']->set('media-vault.storage.default_folder', null);
         $file   = UploadedFile::fake()->create('flat.pdf', 50, 'application/pdf');
         $result = $this->service->upload($file, [
             'folder_name'      => null,
@@ -258,7 +258,7 @@ class ErrorHandlingTest extends TestCase
     /** @test */
     public function edge_batch_delete_partial_failure_returns_all_results(): void
     {
-        $this->app['config']->set('file-upload.database.enabled', false);
+        $this->app['config']->set('media-vault.database.enabled', false);
 
         // Upload two real files
         $file1 = UploadedFile::fake()->create('one.pdf', 10, 'application/pdf');

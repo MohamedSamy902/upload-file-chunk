@@ -1,11 +1,11 @@
 <?php
 
-namespace MohamedSamy902\AdvancedFileUpload\Services;
+namespace MohamedSamy902\LaravelMediaVault\Services;
 
 use Intervention\Image\ImageManager;
 use Intervention\Image\Drivers\Gd\Driver as GdDriver;
 use Intervention\Image\Drivers\Imagick\Driver as ImagickDriver;
-use MohamedSamy902\AdvancedFileUpload\Contracts\ImageProcessorContract;
+use MohamedSamy902\LaravelMediaVault\Contracts\ImageProcessorContract;
 use Illuminate\Support\Facades\Log;
 use Exception;
 
@@ -32,7 +32,7 @@ final class ImageProcessor implements ImageProcessorContract
      */
     public static function fromConfig(): self
     {
-        $driverName = config('file-upload.image_driver', 'gd');
+        $driverName = config('media-vault.image_driver', 'gd');
 
         $driver = $driverName === 'imagick'
             ? new ImagickDriver()
@@ -45,6 +45,10 @@ final class ImageProcessor implements ImageProcessorContract
     // ImageProcessorContract
     // -------------------------------------------------------------------------
 
+    /**
+     * @param array<string, mixed> $config
+     * @param array<string, mixed> $options
+     */
     #[\Override]
     public function process(string $path, array $config, array $options): string
     {

@@ -1,17 +1,17 @@
 <?php
 
-namespace MohamedSamy902\AdvancedFileUpload\Contracts;
+namespace MohamedSamy902\LaravelMediaVault\Contracts;
 
-use MohamedSamy902\AdvancedFileUpload\ValueObjects\UploadResult;
+use MohamedSamy902\LaravelMediaVault\ValueObjects\UploadResult;
 
-interface FileUploadContract
+interface MediaVaultContract
 {
     /**
      * Upload a file or multiple files from a Request, direct UploadedFile, URL, or array.
      *
      * @param  mixed  $source
-     * @param  array  $options
-     * @return UploadResult|array<int,UploadResult|array<string,mixed>>
+     * @param  array<string, mixed>  $options
+     * @return UploadResult|array<string, mixed>|array<int, UploadResult|array<string, mixed>>
      */
     public function upload(mixed $source, array $options = []): UploadResult|array;
 
@@ -19,8 +19,8 @@ interface FileUploadContract
      * Upload one or more files from a remote URL.
      *
      * @param string|array<string> $url
-     * @param array $options
-     * @return UploadResult|array<UploadResult|array>
+     * @param array<string, mixed> $options
+     * @return UploadResult|array<mixed>
      */
     public function uploadFromUrl(string|array $url, array $options = []): UploadResult|array;
 

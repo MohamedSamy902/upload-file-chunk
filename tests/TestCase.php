@@ -2,22 +2,22 @@
 
 declare(strict_types=1);
 
-namespace MohamedSamy902\AdvancedFileUpload\Tests;
+namespace MohamedSamy902\LaravelMediaVault\Tests;
 
 use Orchestra\Testbench\TestCase as BaseTestCase;
-use MohamedSamy902\AdvancedFileUpload\AdvancedFileUploadServiceProvider;
-use MohamedSamy902\AdvancedFileUpload\Contracts\SsrfValidatorContract;
-use MohamedSamy902\AdvancedFileUpload\Services\FileUploadService;
-use MohamedSamy902\AdvancedFileUpload\Services\FileValidator;
-use MohamedSamy902\AdvancedFileUpload\Services\MimeTypeResolver;
-use MohamedSamy902\AdvancedFileUpload\Services\StorageManager;
-use MohamedSamy902\AdvancedFileUpload\Services\UrlDownloader;
-use MohamedSamy902\AdvancedFileUpload\Contracts\QuotaManagerContract;
+use MohamedSamy902\LaravelMediaVault\LaravelMediaVaultServiceProvider;
+use MohamedSamy902\LaravelMediaVault\Contracts\SsrfValidatorContract;
+use MohamedSamy902\LaravelMediaVault\Services\MediaVaultService;
+use MohamedSamy902\LaravelMediaVault\Services\FileValidator;
+use MohamedSamy902\LaravelMediaVault\Services\MimeTypeResolver;
+use MohamedSamy902\LaravelMediaVault\Services\StorageManager;
+use MohamedSamy902\LaravelMediaVault\Services\UrlDownloader;
+use MohamedSamy902\LaravelMediaVault\Contracts\QuotaManagerContract;
 
 /**
  * Base test case for the Advanced File Upload package.
  *
- * Provides two factory methods for building a FileUploadService:
+ * Provides two factory methods for building a MediaVaultService:
  *
  *   - makeService($ssrf)  : builds with the given SSRF validator (useful for
  *     injecting a no-op validator in tests that do not exercise SSRF logic).
@@ -29,39 +29,39 @@ abstract class TestCase extends BaseTestCase
 {
     protected function getPackageProviders($app): array
     {
-        return [AdvancedFileUploadServiceProvider::class];
+        return [LaravelMediaVaultServiceProvider::class];
     }
 
     protected function defineEnvironment($app): void
     {
-        $app['config']->set('file-upload', require __DIR__ . '/../config/file-upload.php');
+        $app['config']->set('media-vault', require __DIR__ . '/../config/media-vault.php');
 
         // Disable features that require unavailable infrastructure in unit tests.
-        $app['config']->set('file-upload.processing.image.enabled', false);
-        $app['config']->set('file-upload.thumbnails.enabled', false);
-        $app['config']->set('file-upload.database.enabled', false);
-        $app['config']->set('file-upload.quota.enabled', false);
-        $app['config']->set('file-upload.security.rate_limit.enabled', false);
+        $app['config']->set('media-vault.processing.image.enabled', false);
+        $app['config']->set('media-vault.thumbnails.enabled', false);
+        $app['config']->set('media-vault.database.enabled', false);
+        $app['config']->set('media-vault.quota.enabled', false);
+        $app['config']->set('media-vault.security.rate_limit.enabled', false);
         
         $app['config']->set('app.key', 'base64:JbH1T8/s+cZqKqP7wW9/VbYt9E6mJtKqQ5yQ4oH0Ycw=');
     }
 
     /**
-     * Builds a FileUploadService with the provided SSRF validator.
+     * Builds a MediaVaultService with the provided SSRF validator.
      *
      * @param SsrfValidatorContract $ssrfValidator
-     * @return FileUploadService
+     * @return MediaVaultService
      */
-    protected function makeService(SsrfValidatorContract $ssrfValidator): FileUploadService
+    protected function makeService(SsrfValidatorContract $ssrfValidator): MediaVaultService
     {
         $mimeResolver = $this->app->make(MimeTypeResolver::class);
         $fileValidator = new FileValidator();
 
-        return new FileUploadService(
+        return new MediaVaultService(
             urlDownloader: new UrlDownloader($ssrfValidator, $fileValidator, $mimeResolver),
             fileValidator: $fileValidator,
             storageManager: new StorageManager(
-                $this->app->make(\MohamedSamy902\AdvancedFileUpload\Contracts\ImageProcessorContract::class),
+                $this->app->make(\MohamedSamy902\LaravelMediaVault\Contracts\ImageProcessorContract::class),
                 $mimeResolver,
             ),
             quotaManager: $this->app->make(QuotaManagerContract::class),

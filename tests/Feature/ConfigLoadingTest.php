@@ -1,14 +1,14 @@
 <?php
 
-namespace MohamedSamy902\AdvancedFileUpload\Tests\Feature;
+namespace MohamedSamy902\LaravelMediaVault\Tests\Feature;
 
-use MohamedSamy902\AdvancedFileUpload\Tests\TestCase;
+use MohamedSamy902\LaravelMediaVault\Tests\TestCase;
 
 class ConfigLoadingTest extends TestCase
 {
     public function test_all_expected_config_keys_are_loaded()
     {
-        $config = config('file-upload');
+        $config = config('media-vault');
 
         $this->assertIsArray($config);
         

@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace MohamedSamy902\AdvancedFileUpload\Traits;
+namespace MohamedSamy902\LaravelMediaVault\Traits;
 
 use Illuminate\Database\Eloquent\Relations\MorphMany;
-use MohamedSamy902\AdvancedFileUpload\Models\FileUpload;
+use MohamedSamy902\LaravelMediaVault\Models\FileUpload;
 
 /**
  * Trait HasUploads
@@ -16,11 +16,11 @@ use MohamedSamy902\AdvancedFileUpload\Models\FileUpload;
 trait HasUploads
 {
     /**
-     * Polymorphic relationship to the FileUpload model.
+     * Polymorphic relationship to the MediaVault model.
      */
     public function uploads(): MorphMany
     {
-        $model = config('file-upload.database.model', FileUpload::class);
+        $model = config('media-vault.database.model', FileUpload::class);
         return $this->morphMany($model, 'model');
     }
 

@@ -2,11 +2,14 @@
 
 declare(strict_types=1);
 
-namespace MohamedSamy902\AdvancedFileUpload\DTOs;
+namespace MohamedSamy902\LaravelMediaVault\DTOs;
 
 use Illuminate\Contracts\Support\Arrayable;
 use Illuminate\Contracts\Support\Jsonable;
 
+/**
+ * @implements Arrayable<string, mixed>
+ */
 class FileDto implements Arrayable, Jsonable
 {
     public function __construct(
@@ -42,7 +45,7 @@ class FileDto implements Arrayable, Jsonable
         return round($bytes, 2) . ' ' . $units[$i];
     }
 
-    public function __get($name)
+    public function __get(string $name): mixed
     {
         if ($name === 'human_size') {
             return $this->getHumanSizeAttribute();
@@ -57,9 +60,18 @@ class FileDto implements Arrayable, Jsonable
         if ($name === 'original_name') {
             return $this->name;
         }
+        if ($name === 'is_used') {
+            return $this->isUsed;
+        }
+        if ($name === 'model_id' || $name === 'owner_exists') {
+            return null; // DB mode provides these, Disk mode defaults to null
+        }
         return null;
     }
 
+    /**
+     * @return array<string, mixed>
+     */
     public function toArray(): array
     {
         return [
@@ -76,6 +88,6 @@ class FileDto implements Arrayable, Jsonable
 
     public function toJson($options = 0): string
     {
-        return json_encode($this->toArray(), $options);
+        return (string) json_encode($this->toArray(), $options);
     }
 }

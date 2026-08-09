@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-namespace MohamedSamy902\AdvancedFileUpload\Tests\Benchmarks;
+namespace MohamedSamy902\LaravelMediaVault\Tests\Benchmarks;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
-use MohamedSamy902\AdvancedFileUpload\Contracts\FileRepositoryInterface;
-use MohamedSamy902\AdvancedFileUpload\Tests\TestCase;
+use MohamedSamy902\LaravelMediaVault\Contracts\FileRepositoryContract;
+use MohamedSamy902\LaravelMediaVault\Tests\TestCase;
 
 class OverlapCustomSourceTest extends TestCase
 {
@@ -33,8 +33,8 @@ class OverlapCustomSourceTest extends TestCase
     protected function defineEnvironment($app): void
     {
         parent::defineEnvironment($app);
-        $app['config']->set('file-upload.database.enabled', true);
-        $app['config']->set('file-upload.media_models', [
+        $app['config']->set('media-vault.database.enabled', true);
+        $app['config']->set('media-vault.media_models', [
             MultiSourceTestUser2::class => (new MultiSourceTestUser2)->getMediaFieldsDefinition(),
             MultiSourceTestProduct2::class => (new MultiSourceTestProduct2)->getMediaFieldsDefinition(),
         ]);
@@ -44,7 +44,7 @@ class OverlapCustomSourceTest extends TestCase
     {
         parent::setUp();
         Storage::fake('public');
-        $this->app->make(\MohamedSamy902\AdvancedFileUpload\Services\MediaSourceManager::class)->loadModels();
+        $this->app->make(\MohamedSamy902\LaravelMediaVault\Services\MediaSourceManager::class)->loadModels();
     }
 
     public function test_deleting_shared_file_does_not_delete_physical_file_if_used_elsewhere()
@@ -68,7 +68,7 @@ class OverlapCustomSourceTest extends TestCase
             'gallery' => json_encode([$sharedPath])
         ]);
 
-        $customSource = new \MohamedSamy902\AdvancedFileUpload\Sources\CustomMediaSource(MultiSourceTestUser2::class, (new MultiSourceTestUser2)->getMediaFieldsDefinition());
+        $customSource = new \MohamedSamy902\LaravelMediaVault\Sources\CustomMediaSource(MultiSourceTestUser2::class, (new MultiSourceTestUser2)->getMediaFieldsDefinition());
         $customSource->delete($sharedPath, true);
 
         // It should detach from User, but NOT delete the physical file because it's used in Product!
@@ -90,7 +90,7 @@ class OverlapCustomSourceTest extends TestCase
             'avatar' => $uniquePath,
         ]);
 
-        $repo = clone $this->app->make(FileRepositoryInterface::class);
+        $repo = clone $this->app->make(FileRepositoryContract::class);
         $repo->delete($uniquePath, true);
 
         $user->refresh();
@@ -101,7 +101,7 @@ class OverlapCustomSourceTest extends TestCase
 
 class MultiSourceTestUser2 extends \Illuminate\Database\Eloquent\Model
 {
-    use \MohamedSamy902\AdvancedFileUpload\Traits\HasMediaFields;
+    use \MohamedSamy902\LaravelMediaVault\Traits\HasMediaFields;
     protected $table = 'test_users';
     protected $guarded = [];
     public $timestamps = false;
@@ -110,7 +110,7 @@ class MultiSourceTestUser2 extends \Illuminate\Database\Eloquent\Model
 
 class MultiSourceTestProduct2 extends \Illuminate\Database\Eloquent\Model
 {
-    use \MohamedSamy902\AdvancedFileUpload\Traits\HasMediaFields;
+    use \MohamedSamy902\LaravelMediaVault\Traits\HasMediaFields;
     protected $table = 'test_products';
     protected $guarded = [];
     public $timestamps = false;

@@ -1,9 +1,9 @@
 <?php
 
-namespace MohamedSamy902\AdvancedFileUpload\Tests\Unit;
+namespace MohamedSamy902\LaravelMediaVault\Tests\Unit;
 
-use MohamedSamy902\AdvancedFileUpload\Services\ImageProcessor;
-use MohamedSamy902\AdvancedFileUpload\Tests\TestCase;
+use MohamedSamy902\LaravelMediaVault\Services\ImageProcessor;
+use MohamedSamy902\LaravelMediaVault\Tests\TestCase;
 use Intervention\Image\ImageManager;
 use Intervention\Image\Drivers\Gd\Driver as GdDriver;
 use Exception;
@@ -190,7 +190,7 @@ class ImageProcessorTest extends TestCase
 
     public function test_from_config_creates_gd_processor(): void
     {
-        $this->app['config']->set('file-upload.image_driver', 'gd');
+        $this->app['config']->set('media-vault.image_driver', 'gd');
         $processor = ImageProcessor::fromConfig();
 
         $this->assertInstanceOf(ImageProcessor::class, $processor);

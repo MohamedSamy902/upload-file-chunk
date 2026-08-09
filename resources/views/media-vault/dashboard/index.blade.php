@@ -1,4 +1,4 @@
-@extends('advanced-file-upload::dashboard.layout')
+@extends('media-vault::dashboard.layout')
 
 @section('title', 'Dashboard')
 @section('page-title', 'Dashboard Overview')
@@ -120,16 +120,16 @@
         <i class="fas fa-bolt" style="color:var(--accent)"></i> Quick Actions
     </h3>
     <div style="display: flex; gap: 12px; flex-wrap: wrap;">
-        <a href="{{ route('advanced-file-upload.media', ['filter' => 'unused']) }}" class="btn btn-danger">
+        <a href="{{ route('media-vault.media', ['filter' => 'unused']) }}" class="btn btn-danger">
             <i class="fas fa-broom"></i> View Unused Files ({{ $stats['unused_files'] }})
         </a>
         <button class="btn btn-ghost" onclick="runScan()">
             <i class="fas fa-search"></i> Scan for Orphans
         </button>
-        <a href="{{ route('advanced-file-upload.config') }}" class="btn btn-ghost">
+        <a href="{{ route('media-vault.config') }}" class="btn btn-ghost">
             <i class="fas fa-cog"></i> Edit Configuration
         </a>
-        <a href="{{ route('advanced-file-upload.sessions') }}" class="btn btn-ghost">
+        <a href="{{ route('media-vault.sessions') }}" class="btn btn-ghost">
             <i class="fas fa-layer-group"></i> View Upload Sessions
         </a>
     </div>

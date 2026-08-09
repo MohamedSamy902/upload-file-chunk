@@ -17,6 +17,10 @@ return new class extends Migration
 {
     public function up(): void
     {
+        if (Schema::hasTable('upload_sessions')) {
+            return;
+        }
+
         Schema::create('upload_sessions', function (Blueprint $table) {
             $table->id();
             $table->uuid('session_id')->unique()->index();

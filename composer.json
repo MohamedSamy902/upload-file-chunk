@@ -1,13 +1,13 @@
 {
-    "name": "mohamedsamy902/advanced-file-upload",
-    "description": "A production-ready Laravel package for chunked uploads, image processing, URL downloads, multi-cloud storage, SSRF protection, and resumable file transfers.",
+    "name": "mohamedsamy902/laravel-media-vault",
+    "description": "A production-grade, security-hardened media management & chunked file upload package for Laravel.",
     "type": "library",
     "license": "MIT",
-    "keywords": ["laravel", "file-upload", "image", "storage", "s3", "chunk", "cdn", "thumbnail", "ssrf", "resumable"],
-    "homepage": "https://github.com/MohamedSamy902/upload-file-chunk",
+    "keywords": ["laravel", "media-vault", "media-vault", "image", "storage", "s3", "chunk", "cdn", "thumbnail", "ssrf", "resumable"],
+    "homepage": "https://github.com/MohamedSamy902/laravel-media-vault",
     "support": {
-        "source": "https://github.com/MohamedSamy902/upload-file-chunk",
-        "issues": "https://github.com/MohamedSamy902/upload-file-chunk/issues"
+        "source": "https://github.com/MohamedSamy902/laravel-media-vault",
+        "issues": "https://github.com/MohamedSamy902/laravel-media-vault/issues"
     },
     "authors": [
         {
@@ -35,21 +35,21 @@
     },
     "autoload": {
         "psr-4": {
-            "MohamedSamy902\\AdvancedFileUpload\\": "src/"
+            "MohamedSamy902\\LaravelMediaVault\\": "src/"
         }
     },
     "autoload-dev": {
         "psr-4": {
-            "MohamedSamy902\\AdvancedFileUpload\\Tests\\": "tests/"
+            "MohamedSamy902\\LaravelMediaVault\\Tests\\": "tests/"
         }
     },
     "extra": {
         "laravel": {
             "providers": [
-                "MohamedSamy902\\AdvancedFileUpload\\AdvancedFileUploadServiceProvider"
+                "MohamedSamy902\\LaravelMediaVault\\LaravelMediaVaultServiceProvider"
             ],
             "aliases": {
-                "FileUpload": "MohamedSamy902\\AdvancedFileUpload\\Facades\\FileUpload"
+                "MediaVault": "MohamedSamy902\\LaravelMediaVault\\Facades\\MediaVault"
             }
         }
     },

@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace MohamedSamy902\AdvancedFileUpload\Tests\Feature;
+namespace MohamedSamy902\LaravelMediaVault\Tests\Feature;
 
 use Illuminate\Support\Facades\Schema;
-use MohamedSamy902\AdvancedFileUpload\Tests\TestCase;
+use MohamedSamy902\LaravelMediaVault\Tests\TestCase;
 
 class MigrationTest extends TestCase
 {
@@ -19,7 +19,7 @@ class MigrationTest extends TestCase
             'prefix'   => '',
         ]);
         
-        $app['config']->set('file-upload.database.enabled', true);
+        $app['config']->set('media-vault.database.enabled', true);
     }
 
     public function test_migrations_run_automatically_when_loaded(): void

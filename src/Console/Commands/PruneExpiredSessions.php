@@ -2,18 +2,23 @@
 
 declare(strict_types=1);
 
-namespace MohamedSamy902\AdvancedFileUpload\Console\Commands;
+namespace MohamedSamy902\LaravelMediaVault\Console\Commands;
 
 use Illuminate\Console\Command;
-use MohamedSamy902\AdvancedFileUpload\Models\UploadSession;
+use MohamedSamy902\LaravelMediaVault\Models\UploadSession;
 
 class PruneExpiredSessions extends Command
 {
-    protected $signature = 'file-upload:prune-sessions';
+    protected $signature = 'media-vault:prune-sessions';
     protected $description = 'Prune expired upload sessions and their associated temporary chunks.';
 
     public function handle(): int
     {
+        if (!config('media-vault.database.enabled', true)) {
+            $this->info("Database tracking is disabled. Skipping session pruning.");
+            return 0;
+        }
+
         $expiredSessions = UploadSession::where('expires_at', '<', now())
             ->whereIn('status', ['pending', 'failed'])
             ->get();
@@ -29,6 +34,7 @@ class PruneExpiredSessions extends Command
 
         $deleted = 0;
         foreach ($expiredSessions as $session) {
+            /** @var UploadSession $session */
             // Delete temporary chunks directory
             $dir = sys_get_temp_dir() . '/chunks_' . $session->session_id;
             

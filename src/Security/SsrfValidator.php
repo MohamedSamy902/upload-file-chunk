@@ -1,9 +1,9 @@
 <?php
 
-namespace MohamedSamy902\AdvancedFileUpload\Security;
+namespace MohamedSamy902\LaravelMediaVault\Security;
 
-use MohamedSamy902\AdvancedFileUpload\Contracts\SsrfValidatorContract;
-use MohamedSamy902\AdvancedFileUpload\Exceptions\SsrfException;
+use MohamedSamy902\LaravelMediaVault\Contracts\SsrfValidatorContract;
+use MohamedSamy902\LaravelMediaVault\Exceptions\SsrfException;
 
 /**
  * Validates remote URLs against SSRF (Server-Side Request Forgery) attack vectors.
@@ -77,7 +77,7 @@ final class SsrfValidator implements SsrfValidatorContract
         }
 
         // 2. Domain allowlist enforcement
-        $allowedDomains = config('file-upload.url_upload.allowed_domains', []);
+        $allowedDomains = config('media-vault.url_upload.allowed_domains', []);
         if (!empty($allowedDomains)) {
             $hostToCheck = $parsed['host'];
             if (!in_array($hostToCheck, $allowedDomains, true)) {

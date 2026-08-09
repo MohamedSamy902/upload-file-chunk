@@ -1,6 +1,6 @@
 <?php
 
-namespace MohamedSamy902\AdvancedFileUpload\ValueObjects;
+namespace MohamedSamy902\LaravelMediaVault\ValueObjects;
 
 /**
  * Immutable value object representing a user's quota breakdown.

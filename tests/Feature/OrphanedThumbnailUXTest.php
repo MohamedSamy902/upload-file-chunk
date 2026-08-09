@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-namespace MohamedSamy902\AdvancedFileUpload\Tests\Feature;
+namespace MohamedSamy902\LaravelMediaVault\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
-use MohamedSamy902\AdvancedFileUpload\Contracts\FileRepositoryInterface;
-use MohamedSamy902\AdvancedFileUpload\Tests\TestCase;
+use MohamedSamy902\LaravelMediaVault\Contracts\FileRepositoryContract;
+use MohamedSamy902\LaravelMediaVault\Tests\TestCase;
 
 class OrphanedThumbnailUXTest extends TestCase
 {
@@ -21,8 +21,8 @@ class OrphanedThumbnailUXTest extends TestCase
     protected function defineEnvironment($app): void
     {
         parent::defineEnvironment($app);
-        $app['config']->set('file-upload.database.enabled', true);
-        $app['config']->set('file-upload.storage.path', '');
+        $app['config']->set('media-vault.database.enabled', true);
+        $app['config']->set('media-vault.storage.path', '');
     }
 
     public function test_orphaned_thumbnails_are_tagged_in_controller()
@@ -31,7 +31,7 @@ class OrphanedThumbnailUXTest extends TestCase
         Storage::disk('public')->put('thumb_small_photo.jpg', 'content');
         Storage::disk('public')->put('regular_photo.jpg', 'content');
 
-        $response = $this->get(route('advanced-file-upload.media', ['filter' => 'unused']));
+        $response = $this->get(route('media-vault.media', ['filter' => 'unused']));
         $response->assertOk();
 
         // Get the paginator from the view data

@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace MohamedSamy902\AdvancedFileUpload\Tests\Feature;
+namespace MohamedSamy902\LaravelMediaVault\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use MohamedSamy902\AdvancedFileUpload\Models\FileUpload;
-use MohamedSamy902\AdvancedFileUpload\Tests\TestCase;
+use MohamedSamy902\LaravelMediaVault\Models\FileUpload;
+use MohamedSamy902\LaravelMediaVault\Tests\TestCase;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Config;
 
@@ -19,8 +19,7 @@ class MediaManagerDashboardTest extends TestCase
         parent::defineEnvironment($app);
         
         // Ensure the database is enabled for these tests
-        $app['config']->set('file-upload.database.enabled', true);
-        $app['config']->set('file-upload.ui.allow_anonymous_management', true);
+        $app['config']->set('media-vault.database.enabled', true);
         $app['config']->set('database.default', 'testing');
         $app['config']->set('database.connections.testing', [
             'driver'   => 'sqlite',
@@ -66,10 +65,10 @@ class MediaManagerDashboardTest extends TestCase
             'is_used' => false,
         ]);
 
-        $response = $this->get(route('advanced-file-upload.index'));
+        $response = $this->get(route('media-vault.index'));
 
         $response->assertStatus(200);
-        $response->assertViewIs('advanced-file-upload::dashboard.index');
+        $response->assertViewIs('media-vault::dashboard.index');
         
         $stats = $response->viewData('stats');
         $this->assertEquals(2, $stats['total_files']);
@@ -107,22 +106,22 @@ class MediaManagerDashboardTest extends TestCase
         ]);
 
         // Test All filter
-        $response = $this->get(route('advanced-file-upload.media'));
+        $response = $this->get(route('media-vault.media'));
         $response->assertStatus(200);
         $this->assertCount(2, $response->viewData('files'));
 
         // Test Used filter
-        $response = $this->get(route('advanced-file-upload.media', ['filter' => 'used']));
+        $response = $this->get(route('media-vault.media', ['filter' => 'used']));
         $this->assertCount(1, $response->viewData('files'));
         $this->assertEquals('used.jpg', $response->viewData('files')->first()->original_name);
 
         // Test Type filter
-        $response = $this->get(route('advanced-file-upload.media', ['filter' => 'documents']));
+        $response = $this->get(route('media-vault.media', ['filter' => 'documents']));
         $this->assertCount(1, $response->viewData('files'));
         $this->assertEquals('unused.pdf', $response->viewData('files')->first()->original_name);
 
         // Test Model Type filter
-        $response = $this->get(route('advanced-file-upload.media', ['model_type' => 'App\Models\Article']));
+        $response = $this->get(route('media-vault.media', ['model_type' => 'App\Models\Article']));
         $this->assertCount(1, $response->viewData('files'));
         $this->assertEquals('unused.pdf', $response->viewData('files')->first()->original_name);
     }
@@ -149,7 +148,7 @@ class MediaManagerDashboardTest extends TestCase
             'size' => 1000,
         ]);
 
-        $response = $this->get(route('advanced-file-upload.media', ['search' => 'apple']));
+        $response = $this->get(route('media-vault.media', ['search' => 'apple']));
         $response->assertStatus(200);
         $this->assertCount(1, $response->viewData('files'));
         $this->assertEquals('apple.jpg', $response->viewData('files')->first()->original_name);
@@ -169,7 +168,7 @@ class MediaManagerDashboardTest extends TestCase
             'is_used' => false, 'model_type' => 'Article',
         ]);
 
-        $response = $this->get(route('advanced-file-upload.media', ['model_type' => 'Article']));
+        $response = $this->get(route('media-vault.media', ['model_type' => 'Article']));
         $response->assertStatus(200);
 
         $stats = $response->viewData('stats');
@@ -184,14 +183,14 @@ class MediaManagerDashboardTest extends TestCase
         $file1 = FileUpload::create(['name' => 'f1', 'path' => 'f1.jpg', 'original_name' => 'f1', 'disk' => 'public', 'mime_type' => 'image/jpeg', 'type' => 'image', 'size' => 100]);
         $file2 = FileUpload::create(['name' => 'f2', 'path' => 'f2.jpg', 'original_name' => 'f2', 'disk' => 'public', 'mime_type' => 'image/jpeg', 'type' => 'image', 'size' => 100]);
 
-        $previewResponse = $this->postJson(route('advanced-file-upload.media.bulk-destroy-preview'), [
+        $previewResponse = $this->postJson(route('media-vault.media.bulk-destroy-preview'), [
             'ids' => [base64_encode($file1->path), base64_encode($file2->path)]
         ]);
         $previewResponse->assertStatus(200);
         $token = $previewResponse->json('preview.token');
         $this->assertNotNull($token);
 
-        $response = $this->postJson(route('advanced-file-upload.media.bulk-destroy'), [
+        $response = $this->postJson(route('media-vault.media.bulk-destroy'), [
             'token' => $token
         ]);
 
@@ -202,7 +201,7 @@ class MediaManagerDashboardTest extends TestCase
 
     public function test_api_bulk_force_destroy_removes_physical_files_and_db_records()
     {
-        Config::set('file-upload.thumbnails.sizes.small', ['width' => 100, 'height' => 100]);
+        Config::set('media-vault.thumbnails.sizes.small', ['width' => 100, 'height' => 100]);
         Storage::disk('public')->put('f1.jpg', 'fake content');
         $file1 = FileUpload::create([
             'name' => 'f1.jpg', 'path' => 'f1.jpg', 'original_name' => 'f1.jpg', 'disk' => 'public', 'mime_type' => 'image/jpeg', 'type' => 'image', 'size' => 100,
@@ -213,12 +212,12 @@ class MediaManagerDashboardTest extends TestCase
         $this->assertTrue(Storage::disk('public')->exists('f1.jpg'));
         $this->assertTrue(Storage::disk('public')->exists('thumb_small_f1.jpg'));
 
-        $previewResponse = $this->postJson(route('advanced-file-upload.media.bulk-destroy-preview'), [
+        $previewResponse = $this->postJson(route('media-vault.media.bulk-destroy-preview'), [
             'ids' => [base64_encode($file1->path)]
         ]);
         $token = $previewResponse->json('preview.token');
 
-        $response = $this->postJson(route('advanced-file-upload.media.bulk-force-destroy'), [
+        $response = $this->postJson(route('media-vault.media.bulk-force-destroy'), [
             'token' => $token
         ]);
 
@@ -237,7 +236,7 @@ class MediaManagerDashboardTest extends TestCase
         // Exists on disk, missing from DB (Orphaned)
         Storage::disk('public')->put('orphaned.jpg', 'content');
 
-        $response = $this->postJson(route('advanced-file-upload.scan'));
+        $response = $this->postJson(route('media-vault.scan'));
         
         $response->assertStatus(200)
                  ->assertJsonPath('orphaned_count', 'Scanning...');

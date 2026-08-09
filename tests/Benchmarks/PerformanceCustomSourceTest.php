@@ -2,13 +2,13 @@
 
 declare(strict_types=1);
 
-namespace MohamedSamy902\AdvancedFileUpload\Tests\Benchmarks;
+namespace MohamedSamy902\LaravelMediaVault\Tests\Benchmarks;
 
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Schema;
-use MohamedSamy902\AdvancedFileUpload\Sources\CustomMediaSource;
-use MohamedSamy902\AdvancedFileUpload\Tests\TestCase;
+use MohamedSamy902\LaravelMediaVault\Sources\CustomMediaSource;
+use MohamedSamy902\LaravelMediaVault\Tests\TestCase;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Storage;
 

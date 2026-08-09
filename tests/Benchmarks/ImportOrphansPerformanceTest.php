@@ -1,10 +1,10 @@
 <?php
-namespace MohamedSamy902\AdvancedFileUpload\Tests\Benchmarks;
+namespace MohamedSamy902\LaravelMediaVault\Tests\Benchmarks;
 
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
-use MohamedSamy902\AdvancedFileUpload\Models\FileUpload;
-use MohamedSamy902\AdvancedFileUpload\Tests\TestCase;
+use MohamedSamy902\LaravelMediaVault\Models\FileUpload;
+use MohamedSamy902\LaravelMediaVault\Tests\TestCase;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 class ImportOrphansPerformanceTest extends TestCase
@@ -14,7 +14,7 @@ class ImportOrphansPerformanceTest extends TestCase
     protected function defineEnvironment($app): void
     {
         parent::defineEnvironment($app);
-        $app['config']->set('file-upload.database.enabled', true);
+        $app['config']->set('media-vault.database.enabled', true);
     }
     
     protected function defineDatabaseMigrations()
@@ -33,7 +33,7 @@ class ImportOrphansPerformanceTest extends TestCase
 
         DB::enableQueryLog();
 
-        $this->artisan('advanced-file-upload:import-orphans', ['disk' => 'public'])
+        $this->artisan('media-vault:import-orphans', ['disk' => 'public'])
              ->assertExitCode(0);
 
         $queries = DB::getQueryLog();

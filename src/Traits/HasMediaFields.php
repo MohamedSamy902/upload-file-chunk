@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace MohamedSamy902\AdvancedFileUpload\Traits;
+namespace MohamedSamy902\LaravelMediaVault\Traits;
 
-use MohamedSamy902\AdvancedFileUpload\Services\MediaSourceManager;
+use MohamedSamy902\LaravelMediaVault\Services\MediaSourceManager;
 use Illuminate\Support\Facades\Storage;
 
 /**
@@ -53,7 +53,7 @@ trait HasMediaFields
         $fieldsDef = $this->getMediaFieldsDefinition();
         $fieldConfig = $fieldsDef[$field] ?? [];
         $isMultiple = $fieldConfig['multiple'] ?? false;
-        $disk = $fieldConfig['disk'] ?? config('file-upload.storage.disk', 'public');
+        $disk = $fieldConfig['disk'] ?? config('media-vault.storage.disk', 'public');
 
         if ($isMultiple) {
             $paths = is_string($path) ? json_decode($path, true) : $path;
@@ -63,6 +63,22 @@ trait HasMediaFields
             // Just return the first one's URL if they ask for a string, or maybe we should return array?
             // To be consistent with string return type, we return the first image URL.
             $path = $paths[0];
+        }
+
+        if ($size !== 'original') {
+            $ext = strtolower(pathinfo((string)$path, PATHINFO_EXTENSION));
+            if (in_array($ext, ['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg', 'avif'])) {
+                $dir = dirname((string) $path);
+                $dir = $dir === '.' ? '' : $dir . '/';
+                $fileName = basename((string) $path);
+                $baseName = pathinfo($fileName, PATHINFO_FILENAME);
+                
+                $thumbPath = "{$dir}thumb_{$size}_{$baseName}.{$ext}";
+                
+                // Optional: Check if the thumbnail actually exists, otherwise fallback to original.
+                // We assume it exists to prevent disk I/O on every page load, similar to HasUploads metadata assumption.
+                $path = $thumbPath;
+            }
         }
 
         return Storage::disk($disk)->url($path);

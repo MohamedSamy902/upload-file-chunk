@@ -2,18 +2,18 @@
 
 declare(strict_types=1);
 
-namespace MohamedSamy902\AdvancedFileUpload\Repositories;
+namespace MohamedSamy902\LaravelMediaVault\Repositories;
 
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Storage;
-use MohamedSamy902\AdvancedFileUpload\Contracts\FileRepositoryInterface;
-use MohamedSamy902\AdvancedFileUpload\Contracts\MediaSourceContract;
-use MohamedSamy902\AdvancedFileUpload\Services\MediaSourceManager;
-use MohamedSamy902\AdvancedFileUpload\Sources\CentralMediaSource;
-use MohamedSamy902\AdvancedFileUpload\Sources\CustomMediaSource;
-use MohamedSamy902\AdvancedFileUpload\DTOs\FileDto;
+use MohamedSamy902\LaravelMediaVault\Contracts\FileRepositoryContract;
+use MohamedSamy902\LaravelMediaVault\Contracts\MediaSourceContract;
+use MohamedSamy902\LaravelMediaVault\Services\MediaSourceManager;
+use MohamedSamy902\LaravelMediaVault\Sources\CentralMediaSource;
+use MohamedSamy902\LaravelMediaVault\Sources\CustomMediaSource;
+use MohamedSamy902\LaravelMediaVault\DTOs\FileDto;
 
-class MultiSourceFileRepository implements FileRepositoryInterface
+class MultiSourceFileRepository implements FileRepositoryContract
 {
     /** @var array<MediaSourceContract> */
     protected array $sources = [];
@@ -34,11 +34,19 @@ class MultiSourceFileRepository implements FileRepositoryInterface
         }
     }
 
+    /**
+     * @return LengthAwarePaginator<int, mixed>
+     */
     public function paginate(int $perPage = 20): LengthAwarePaginator
     {
         return $this->getFilteredFiles([], $perPage);
     }
 
+    /**
+     * @param array<string, mixed> $filters
+     * @param int $perPage
+     * @return LengthAwarePaginator<int, mixed>
+     */
     public function getFilteredFiles(array $filters = [], int $perPage = 20): LengthAwarePaginator
     {
         // Enforce a single source to prevent memory exhaustion (Option B from audit).
@@ -63,12 +71,7 @@ class MultiSourceFileRepository implements FileRepositoryInterface
             $filters['model_type'] = $sourceId;
         }
 
-        if ($targetSource) {
-            return $targetSource->getFilteredFiles($filters, $perPage);
-        }
-
-        $page = \Illuminate\Pagination\Paginator::resolveCurrentPage() ?: 1;
-        return new LengthAwarePaginator([], 0, $perPage, $page, ['path' => \Illuminate\Pagination\Paginator::resolveCurrentPath()]);
+        return $targetSource->getFilteredFiles($filters, $perPage);
     }
 
     public function delete(string $path, bool $force = false): bool
@@ -95,6 +98,9 @@ class MultiSourceFileRepository implements FileRepositoryInterface
         return false;
     }
 
+    /**
+     * @return LengthAwarePaginator<int, FileDto>
+     */
     public function getOrphanedFiles(int $perPage = 20): LengthAwarePaginator
     {
         $page = \Illuminate\Pagination\Paginator::resolveCurrentPage() ?: 1;
@@ -109,18 +115,20 @@ class MultiSourceFileRepository implements FileRepositoryInterface
         }
 
         $disks = config('filesystems.disks', []);
-        $uploadPath = config('file-upload.storage.path', 'uploads');
+        $uploadPath = config('media-vault.storage.path', 'uploads');
         $orphans = [];
         $currentIndex = 0;
         
-        $totalCount = \Illuminate\Support\Facades\Cache::get('file-upload:orphans_count');
+        $totalCount = \Illuminate\Support\Facades\Cache::get('media-vault:orphans_count');
         
         $scannedCount = 0;
-        $maxScanLimit = config('file-upload.max_orphan_scan_limit', 100000);
+        $maxScanLimit = config('media-vault.max_orphan_scan_limit', 100000);
 
         foreach (array_keys($disks) as $disk) {
             try {
-                $driver = Storage::disk($disk)->getDriver();
+                /** @var \Illuminate\Filesystem\FilesystemAdapter $diskStorage */
+                $diskStorage = Storage::disk((string) $disk);
+                $driver = $diskStorage->getDriver();
                 $listing = $driver->listContents($uploadPath, true);
                 
                 foreach ($listing as $item) {
@@ -151,7 +159,7 @@ class MultiSourceFileRepository implements FileRepositoryInterface
 
         if ($totalCount === null) {
             $totalCount = $currentIndex;
-            \Illuminate\Support\Facades\Cache::put('file-upload:orphans_count', $totalCount, 3600);
+            \Illuminate\Support\Facades\Cache::put('media-vault:orphans_count', $totalCount, 3600);
         }
 
         $orphansDto = [];
@@ -171,6 +179,9 @@ class MultiSourceFileRepository implements FileRepositoryInterface
                 $mime = 'application/pdf';
             }
             
+            /** @var \Illuminate\Filesystem\FilesystemAdapter $storageDisk */
+            $storageDisk = Storage::disk($disk);
+
             $orphansDto[] = new FileDto(
                 path: $file,
                 name: basename($file),
@@ -178,7 +189,7 @@ class MultiSourceFileRepository implements FileRepositoryInterface
                 size: (int) $size,
                 lastModified: $lastModified,
                 isUsed: false,
-                url: Storage::disk($disk)->url($file),
+                url: $storageDisk->url($file),
                 disk: $disk
             );
         }
@@ -192,6 +203,9 @@ class MultiSourceFileRepository implements FileRepositoryInterface
         );
     }
 
+    /**
+     * @return array<string|int, array<int, mixed>>
+     */
     public function getDuplicateFiles(): array
     {
         // Custom sources don't support duplicates easily due to distributed architecture.
@@ -210,6 +224,10 @@ class MultiSourceFileRepository implements FileRepositoryInterface
         return [];
     }
 
+    /**
+     * @param array<string, mixed> $filters
+     * @return array<string, mixed>
+     */
     public function getStats(array $filters = []): array
     {
         $aggregated = [

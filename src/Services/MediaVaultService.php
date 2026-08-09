@@ -2,16 +2,18 @@
 
 declare(strict_types=1);
 
-namespace MohamedSamy902\AdvancedFileUpload\Services;
+namespace MohamedSamy902\LaravelMediaVault\Services;
 
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Auth;
-use MohamedSamy902\AdvancedFileUpload\Contracts\FileUploadContract;
-use MohamedSamy902\AdvancedFileUpload\Contracts\QuotaManagerContract;
-use MohamedSamy902\AdvancedFileUpload\ValueObjects\UploadResult;
+use MohamedSamy902\LaravelMediaVault\Contracts\MediaVaultContract;
+use MohamedSamy902\LaravelMediaVault\Contracts\QuotaManagerContract;
+use MohamedSamy902\LaravelMediaVault\ValueObjects\UploadResult;
 use RuntimeException;
+
+use MohamedSamy902\LaravelMediaVault\Security\VirusScanner;
 
 /**
  * Orchestrates file upload operations.
@@ -23,41 +25,32 @@ use RuntimeException;
  *   - FileValidator     : validates MIME types and Laravel validation rules
  *   - StorageManager    : writes files to disk, generates URLs, handles deletion
  *   - QuotaManagerContract : enforces per-user storage limits
+ *   - VirusScanner      : scans files for viruses and malware before storage
  *
  * The upload() method accepts three source types:
  *   1. A URL string (or array of URLs) — delegates to UrlDownloader
  *   2. An Illuminate Request — supports chunked and multi-file uploads
  *   3. A direct UploadedFile (or array of files)
  */
-class FileUploadService implements FileUploadContract
+class MediaVaultService implements MediaVaultContract
 {
+    private readonly VirusScanner $virusScanner;
+
     public function __construct(
         private readonly UrlDownloader         $urlDownloader,
         private readonly FileValidator         $fileValidator,
         private readonly StorageManager        $storageManager,
         private readonly QuotaManagerContract  $quotaManager,
-    ) {}
+        ?VirusScanner                           $virusScanner = null,
+    ) {
+        $this->virusScanner = $virusScanner ?? app(VirusScanner::class);
+    }
 
     /**
      * Uploads a file from the given source to the configured storage disk.
      *
-     * Supported source types:
-     *   - UploadedFile             : single direct file upload
-     *   - UploadedFile[]           : batch direct upload
-     *   - Request                  : handles chunked and multi-file form submissions
-     *   - Any other value, when $options['url'] is set : URL download and upload
-     *
      * @param mixed $source  The upload source
-     * @param array $options {
-     *     @type string $disk             Override the storage disk
-     *     @type string $path             Override the base storage path
-     *     @type string $folder_name      Override the destination folder
-     *     @type string $field_name       Form field name (default: "file")
-     *     @type array  $validation_rules Per-field custom validation rules
-     *     @type string $url              Remote URL or array of URLs to download
-     *     @type string $convert_to       Target image format (e.g. "webp")
-     *     @type int    $quality          Image compression quality (1–100)
-     * }
+     * @param array<string, mixed> $options
      *
      * @return UploadResult|array<int, UploadResult|array<string, mixed>>
      * @throws RuntimeException When the source is invalid or the upload fails
@@ -65,10 +58,9 @@ class FileUploadService implements FileUploadContract
     #[\Override]
     public function upload(mixed $source, array $options = []): UploadResult|array
     {
-        $config     = config('file-upload');
-        $disk       = $options['disk']        ?? $config['storage']['disk'];
-        $basePath   = $options['path']        ?? $config['storage']['path'];
-        $folderName = $options['folder_name'] ?? $config['storage']['default_folder'];
+        $disk       = $options['disk']        ?? (string) config('media-vault.storage.disk', 'public');
+        $basePath   = $options['path']        ?? (string) config('media-vault.storage.path', 'uploads');
+        $folderName = $options['folder_name'] ?? (string) config('media-vault.storage.default_folder', 'default');
 
         $this->assertCloudDependenciesInstalled($disk);
 
@@ -92,8 +84,8 @@ class FileUploadService implements FileUploadContract
     /**
      * Uploads one or more files from a remote URL.
      *
-     * @param string|array $url
-     * @param array $options
+     * @param string|array<int, string> $url
+     * @param array<string, mixed> $options
      * @return UploadResult|array<int, UploadResult|array<string, mixed>>
      */
     #[\Override]
@@ -136,15 +128,11 @@ class FileUploadService implements FileUploadContract
     /**
      * Handles uploads initiated from one or more remote URLs.
      *
-     * Each URL is validated for SSRF safety by the UrlDownloader before
-     * any HTTP request is issued. Failed URLs produce error entries in the
-     * result array without interrupting remaining downloads.
-     *
-     * @param string|array $urls
+     * @param string|array<string> $urls
      * @param string       $storagePath
      * @param string       $disk
-     * @param array        $options
-     * @param array        $customRules
+     * @param array<string, mixed> $options
+     * @param array<string, mixed> $customRules
      * @return UploadResult|array<int, UploadResult|array<string, mixed>>
      */
     private function handleUrlSource(
@@ -178,8 +166,8 @@ class FileUploadService implements FileUploadContract
      * @param string $url
      * @param string $storagePath
      * @param string $disk
-     * @param array  $options
-     * @param array  $customRules
+     * @param array<string, mixed> $options
+     * @param array<string, mixed> $customRules
      * @return UploadResult
      */
     private function processSingleUrl(
@@ -198,6 +186,8 @@ class FileUploadService implements FileUploadContract
 
             $this->fileValidator->validate($file, $file->getMimeType() ?? '', 'file', $customRules);
 
+            $this->virusScanner->scan((string) $file->getRealPath());
+
             return $this->storageManager->store($file, $storagePath, $disk, $options);
 
         } finally {
@@ -209,17 +199,16 @@ class FileUploadService implements FileUploadContract
      * Handles uploads submitted through an HTTP Request object.
      *
      * Supports three sub-cases:
-     *   1. Chunked upload (via pion/laravel-chunk-upload) — returns progress JSON
-     *      for incomplete chunks and a result for the final chunk.
+     *   1. Chunked upload — returns progress JSON for incomplete chunks and a result for the final chunk.
      *   2. Multiple files under a "files" field.
      *   3. Single file under the configured field name.
      *
      * @param Request $request
      * @param string  $storagePath
      * @param string  $disk
-     * @param array   $options
-     * @param array   $customRules
-     * @return UploadResult|array
+     * @param array<string, mixed> $options
+     * @param array<string, mixed> $customRules
+     * @return UploadResult|array<mixed>
      */
     private function handleRequestSource(
         Request $request,
@@ -242,24 +231,37 @@ class FileUploadService implements FileUploadContract
                 throw new RuntimeException('Chunk file is invalid or missing.');
             }
 
+            if (!config('media-vault.database.enabled', true)) {
+                throw new RuntimeException('Resumable chunked uploads require database tracking to be enabled (media-vault.database.enabled = true).');
+            }
+
             $resumable = app(ResumableUploadService::class);
             
+            if (!empty($sessionId)) {
+                $existingSession = \MohamedSamy902\LaravelMediaVault\Models\UploadSession::where('session_id', $sessionId)->first();
+                if ($existingSession === null || $existingSession->status === 'complete' || !$existingSession->isValid()) {
+                    $sessionId = null;
+                }
+            }
+
             if (empty($sessionId)) {
-                $session = $resumable->startSession(
+                $totalSize = (int) $request->input('totalSize', $file->getSize() * $totalChunks);
+                $session   = $resumable->startSession(
                     $originalName,
                     $file->getMimeType() ?? 'application/octet-stream',
-                    $file->getSize() * $totalChunks, // approx total size
+                    $totalSize,
                     $totalChunks,
                     $disk,
-                    trim($storagePath, '/')
+                    trim($storagePath, '/'),
+                    $options,
                 );
                 $sessionId = $session->session_id;
             }
 
-            $progress = $resumable->uploadChunk($sessionId, $chunkIndex, $file);
+            $progress = $resumable->uploadChunk((string) $sessionId, $chunkIndex, $file);
             
             if (empty($progress['missing'])) {
-                return $resumable->completeSession($sessionId, $options);
+                return $resumable->completeSession((string) $sessionId, $options);
             }
             
             return [
@@ -286,10 +288,10 @@ class FileUploadService implements FileUploadContract
 
         $this->fileValidator->validate($file, $file->getMimeType() ?? '', $fieldName, $customRules);
 
+        $this->virusScanner->scan((string) $file->getRealPath());
+
         return $this->storageManager->store($file, $storagePath, $disk, $options);
     }
-
-
 
     /**
      * Handles a direct UploadedFile or array of UploadedFiles passed by the caller.
@@ -297,9 +299,9 @@ class FileUploadService implements FileUploadContract
      * @param mixed  $source
      * @param string $storagePath
      * @param string $disk
-     * @param array  $options
-     * @param array  $customRules
-     * @return UploadResult|array
+     * @param array<string, mixed> $options
+     * @param array<string, mixed> $customRules
+     * @return UploadResult|array<mixed>
      */
     private function handleDirectSource(
         mixed  $source,
@@ -320,20 +322,19 @@ class FileUploadService implements FileUploadContract
 
         $this->fileValidator->validate($source, $source->getMimeType() ?? '', 'file', $customRules);
 
+        $this->virusScanner->scan((string) $source->getRealPath());
+
         return $this->storageManager->store($source, $storagePath, $disk, $options);
     }
 
     /**
      * Processes an array of files, collecting results and continuing on partial failures.
      *
-     * Invalid or failed entries produce error arrays in the result set.
-     * The batch is never aborted due to a single file failure.
-     *
-     * @param array  $files
+     * @param array<mixed> $files
      * @param string $storagePath
      * @param string $disk
-     * @param array  $options
-     * @param array  $customRules
+     * @param array<string, mixed> $options
+     * @param array<string, mixed> $customRules
      * @return array<int, UploadResult|array<string, mixed>>
      */
     private function processFileArray(
@@ -355,6 +356,7 @@ class FileUploadService implements FileUploadContract
             try {
                 $this->enforceQuota($file);
                 $this->fileValidator->validate($file, $file->getMimeType() ?? '', 'file', $customRules);
+                $this->virusScanner->scan((string) $file->getRealPath());
                 $results[] = $this->storageManager->store($file, $storagePath, $disk, $options);
             } catch (\Exception $e) {
                 $results[] = [
@@ -374,12 +376,12 @@ class FileUploadService implements FileUploadContract
      * Does nothing when quota enforcement is disabled or no user is authenticated.
      *
      * @param UploadedFile $file
-     * @throws \MohamedSamy902\AdvancedFileUpload\Exceptions\QuotaExceededException
+     * @throws \MohamedSamy902\LaravelMediaVault\Exceptions\QuotaExceededException
      */
     private function enforceQuota(UploadedFile $file): void
     {
         // ✅ Fixed: removed extra parentheses that caused null to be treated as true
-        if (!config('file-upload.quota.enabled', false) || !Auth::check()) {
+        if (!config('media-vault.quota.enabled', false) || !Auth::check()) {
             return;
         }
 

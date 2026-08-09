@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace MohamedSamy902\AdvancedFileUpload\Services;
+namespace MohamedSamy902\LaravelMediaVault\Services;
 
 use Symfony\Component\Mime\MimeTypes;
 
@@ -47,16 +47,6 @@ final class MimeTypeResolver
     ];
 
     /**
-     * Maps MIME type prefixes and specific types to logical file categories.
-     */
-    private const TYPE_MAP = [
-        'image'       => 'image',
-        'video'       => 'video',
-        'audio'       => 'audio',
-        'application/pdf' => 'pdf',
-    ];
-
-    /**
      * MIME types that belong to the "document" category.
      */
     private const DOCUMENT_MIMES = [
@@ -94,7 +84,8 @@ final class MimeTypeResolver
         }
 
         if ($url !== '') {
-            $fromUrl = pathinfo(parse_url($url, PHP_URL_PATH), PATHINFO_EXTENSION);
+            $path = parse_url($url, PHP_URL_PATH);
+            $fromUrl = pathinfo((string) $path, PATHINFO_EXTENSION);
             if ($fromUrl !== '') {
                 return $fromUrl;
             }

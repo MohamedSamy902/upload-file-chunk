@@ -1,29 +1,31 @@
 <?php
 
-namespace MohamedSamy902\AdvancedFileUpload\Console\Commands;
+namespace MohamedSamy902\LaravelMediaVault\Console\Commands;
 
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Storage;
-use MohamedSamy902\AdvancedFileUpload\Models\FileUpload;
-use MohamedSamy902\AdvancedFileUpload\Services\MimeTypeResolver;
+use MohamedSamy902\LaravelMediaVault\Models\FileUpload;
+use MohamedSamy902\LaravelMediaVault\Services\MimeTypeResolver;
 
 class ImportOrphans extends Command
 {
-    protected $signature = 'advanced-file-upload:import-orphans {disk? : The disk to scan (defaults to config)}';
+    protected $signature = 'media-vault:import-orphans {disk? : The disk to scan (defaults to config)}';
     protected $description = 'Import existing files from the physical disk into the central database to prevent them from being marked as orphans.';
 
-    public function handle(MimeTypeResolver $mimeResolver)
+    public function handle(MimeTypeResolver $mimeResolver): int
     {
-        $config = config('file-upload');
+        $config = config('media-vault');
         if (!($config['database']['enabled'] ?? false)) {
             $this->warn('Database tracking is currently disabled in configuration.');
             return 1;
         }
 
-        $diskName = $this->argument('disk') ?: ($config['storage']['disk'] ?? 'public');
+        $diskName = (string) ($this->argument('disk') ?: ($config['storage']['disk'] ?? 'public'));
         $this->info("Scanning disk [{$diskName}] for missing files...");
 
-        $driver = Storage::disk($diskName)->getDriver();
+        /** @var \Illuminate\Filesystem\FilesystemAdapter $disk */
+        $disk = Storage::disk($diskName);
+        $driver = $disk->getDriver();
         $listing = $driver->listContents('', true);
         
         $imported = 0;
@@ -65,6 +67,9 @@ class ImportOrphans extends Command
         return 0;
     }
 
+    /**
+     * @param array<int, string> $paths
+     */
     protected function processBatch(array $paths, string $diskName, MimeTypeResolver $mimeResolver, int &$imported, int &$skipped, int &$errors): void
     {
         try {
@@ -80,8 +85,10 @@ class ImportOrphans extends Command
                     continue;
                 }
                 
-                $size = Storage::disk($diskName)->size($path);
-                $mime = Storage::disk($diskName)->mimeType($path);
+                /** @var \Illuminate\Filesystem\FilesystemAdapter $disk */
+                $disk = Storage::disk($diskName);
+                $size = $disk->size($path);
+                $mime = $disk->mimeType($path);
                 
                 if (!$mime || $mime === 'application/octet-stream') {
                     $ext = pathinfo($path, PATHINFO_EXTENSION);

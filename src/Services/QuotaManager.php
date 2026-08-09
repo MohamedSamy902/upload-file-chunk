@@ -1,15 +1,15 @@
 <?php
 
-namespace MohamedSamy902\AdvancedFileUpload\Services;
+namespace MohamedSamy902\LaravelMediaVault\Services;
 
-use MohamedSamy902\AdvancedFileUpload\Contracts\QuotaManagerContract;
-use MohamedSamy902\AdvancedFileUpload\Exceptions\QuotaExceededException;
-use MohamedSamy902\AdvancedFileUpload\ValueObjects\QuotaInfo;
+use MohamedSamy902\LaravelMediaVault\Contracts\QuotaManagerContract;
+use MohamedSamy902\LaravelMediaVault\Exceptions\QuotaExceededException;
+use MohamedSamy902\LaravelMediaVault\ValueObjects\QuotaInfo;
 
 /**
  * Manages per-user (or per-tenant) storage quotas backed by the database.
  *
- * The key column is configurable via 'file-upload.quota.key_column',
+ * The key column is configurable via 'media-vault.quota.key_column',
  * defaulting to 'user_id'. For multi-tenant apps set it to 'tenant_id'.
  */
 final class QuotaManager implements QuotaManagerContract
@@ -59,13 +59,13 @@ final class QuotaManager implements QuotaManagerContract
     #[\Override]
     public function usage(int $userId): QuotaInfo
     {
-        $config     = config('file-upload.quota');
+        $config     = config('media-vault.quota');
         $limit      = (int) ($config['max_size_per_user'] ?? 1073741824);
         $keyColumn  = $config['key_column'] ?? 'user_id';
-        $modelClass = config('file-upload.database.model');
+        $modelClass = config('media-vault.database.model');
 
         // ✅ Fixed: if DB tracking is disabled, return zero usage instead of crashing
-        if (!config('file-upload.database.enabled', false)) {
+        if (!config('media-vault.database.enabled', false)) {
             return new QuotaInfo(used: 0, limit: $limit, remaining: $limit, percentage: 0.0);
         }
 
@@ -79,5 +79,11 @@ final class QuotaManager implements QuotaManagerContract
             remaining:  $remaining,
             percentage: $percentage,
         );
+    }
+
+    public function hasAvailableSpace(int|string $userId, int $bytes): bool
+    {
+        $info = $this->usage((int) $userId);
+        return ($info->used + $bytes) <= $info->limit;
     }
 }

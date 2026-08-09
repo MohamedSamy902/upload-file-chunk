@@ -2,20 +2,28 @@
 
 declare(strict_types=1);
 
-namespace MohamedSamy902\AdvancedFileUpload\Repositories;
+namespace MohamedSamy902\LaravelMediaVault\Repositories;
 
 use Illuminate\Pagination\LengthAwarePaginator;
-use MohamedSamy902\AdvancedFileUpload\Contracts\FileRepositoryInterface;
-use MohamedSamy902\AdvancedFileUpload\Models\FileUpload;
-use MohamedSamy902\AdvancedFileUpload\DTOs\FileDto;
+use MohamedSamy902\LaravelMediaVault\Contracts\FileRepositoryContract;
+use MohamedSamy902\LaravelMediaVault\Models\FileUpload;
+use MohamedSamy902\LaravelMediaVault\DTOs\FileDto;
 
-class DatabaseFileRepository implements FileRepositoryInterface
+class DatabaseFileRepository implements FileRepositoryContract
 {
+    /**
+     * @return LengthAwarePaginator<int, FileDto>
+     */
     public function paginate(int $perPage = 20): LengthAwarePaginator
     {
         return $this->getFilteredFiles([], $perPage);
     }
 
+    /**
+     * @param array<string, mixed> $filters
+     * @param int $perPage
+     * @return LengthAwarePaginator<int, FileDto>
+     */
     public function getFilteredFiles(array $filters = [], int $perPage = 20): LengthAwarePaginator
     {
         $query = FileUpload::query();
@@ -29,16 +37,17 @@ class DatabaseFileRepository implements FileRepositoryInterface
         if (!empty($filters['model_type'])) {
             $query->where('model_type', $filters['model_type']);
         }
-        if (!empty($filters['filter']) && $filters['filter'] !== 'all') {
-            $filter = $filters['filter'];
-            if ($filter === 'used') {
-                $query->where('is_used', true);
-            } elseif ($filter === 'unused') {
-                $query->where('is_used', false);
-            } elseif (in_array($filter, ['images', 'documents', 'videos', 'audio'])) {
-                $typeMap = ['images' => 'image', 'documents' => 'document', 'videos' => 'video', 'audio' => 'audio'];
-                $query->where('type', $typeMap[$filter]);
-            }
+        if (!empty($filters['filter']) && $filters['filter'] !== 'all' && !in_array($filters['filter'], ['images', 'documents', 'videos', 'audio'])) {
+             if ($filters['filter'] === 'used') {
+                 $query->where('is_used', true);
+             } elseif ($filters['filter'] === 'unused') {
+                 $query->where('is_used', false);
+             } elseif ($filters['filter'] === 'deleted') {
+                 $query = FileUpload::onlyTrashed();
+             }
+        } elseif (!empty($filters['filter']) && in_array($filters['filter'], ['images', 'documents', 'videos', 'audio'])) {
+             $typeMap = ['images' => 'image', 'documents' => 'document', 'videos' => 'video', 'audio' => 'audio'];
+             $query->where('type', $typeMap[$filters['filter']]);
         }
 
         $paginator = $query->latest()->paginate($perPage);
@@ -47,6 +56,7 @@ class DatabaseFileRepository implements FileRepositoryInterface
             return $this->toDto($file);
         });
 
+        /** @var LengthAwarePaginator<int, FileDto> $paginator */
         return $paginator;
     }
 
@@ -81,7 +91,7 @@ class DatabaseFileRepository implements FileRepositoryInterface
                 $ext = pathinfo($fileName, PATHINFO_EXTENSION);
                 
                 try {
-                    $thumbnailsConfig = config('file-upload.thumbnails.sizes', []);
+                    $thumbnailsConfig = config('media-vault.thumbnails.sizes', []);
                     foreach (array_keys($thumbnailsConfig) as $sizeName) {
                         $thumbPath = "{$dir}thumb_{$sizeName}_{$baseName}.{$ext}";
                         if (\Illuminate\Support\Facades\Storage::disk($file->disk)->exists($thumbPath)) {
@@ -109,6 +119,9 @@ class DatabaseFileRepository implements FileRepositoryInterface
         return false;
     }
 
+    /**
+     * @return LengthAwarePaginator<int, FileDto>
+     */
     public function getOrphanedFiles(int $perPage = 20): LengthAwarePaginator
     {
         $paginator = FileUpload::where('is_used', false)->paginate($perPage);
@@ -117,9 +130,13 @@ class DatabaseFileRepository implements FileRepositoryInterface
             return $this->toDto($file);
         });
 
+        /** @var LengthAwarePaginator<int, FileDto> $paginator */
         return $paginator;
     }
 
+    /**
+     * @return array<string|int, array<int, FileDto>>
+     */
     public function getDuplicateFiles(): array
     {
         // Simple duplicate grouping for Database Mode
@@ -131,6 +148,7 @@ class DatabaseFileRepository implements FileRepositoryInterface
 
         $result = [];
         foreach ($duplicates as $duplicate) {
+            /** @var array<int, FileDto> $files */
             $files = FileUpload::where('original_name', $duplicate->original_name)
                 ->where('size', $duplicate->size)
                 ->get()
@@ -143,6 +161,10 @@ class DatabaseFileRepository implements FileRepositoryInterface
         return $result;
     }
 
+    /**
+     * @param array<string, mixed> $filters
+     * @return array<string, mixed>
+     */
     public function getStats(array $filters = []): array
     {
         $query = FileUpload::query();

@@ -1,8 +1,8 @@
 <?php
 
-namespace MohamedSamy902\AdvancedFileUpload\Contracts;
+namespace MohamedSamy902\LaravelMediaVault\Contracts;
 
-use MohamedSamy902\AdvancedFileUpload\Exceptions\SsrfException;
+use MohamedSamy902\LaravelMediaVault\Exceptions\SsrfException;
 
 interface SsrfValidatorContract
 {
