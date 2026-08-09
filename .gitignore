@@ -9,7 +9,6 @@ Thumbs.db
 # Environment
 .env
 .env.*
-
 # Frontend
 node_modules/
 npm-debug.log

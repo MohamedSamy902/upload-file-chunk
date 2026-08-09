@@ -8,6 +8,9 @@ A highly scalable, production-ready file and media management package for Larave
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE.md)
 [![Tests](https://img.shields.io/badge/Tests-177%20passed-brightgreen.svg)]()
 
+![Laravel Media Vault Dashboard](art/dashboard_preview.png)
+
+
 ## Table of Contents
 1. [Features](#1-features)
 2. [Requirements](#2-requirements)
@@ -61,7 +64,7 @@ composer require mohamedsamy902/laravel-media-vault
 
 **2. Publish Configuration:**
 ```bash
-php artisan vendor:publish --tag="migrations"
+php artisan vendor:publish --tag="media-vault-config"
 ```
 
 **3. Run Migrations (Optional, requires `database.enabled = true`):**
