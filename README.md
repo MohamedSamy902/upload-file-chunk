@@ -1,4 +1,4 @@
-# Laravel Media Vault
+# Advanced File Upload
 
 A highly scalable, production-ready file and media management package for Laravel. It provides unified management for centralized uploads and custom polymorphic model fields, seamlessly handling URL downloads, image processing, massive datasets with robust memory safety, and chunked resumable uploads.
 
@@ -646,6 +646,14 @@ If you discover any security-related issues (such as bypasses for SSRF, traversa
 ## 16. Changelog
 
 Please see the [CHANGELOG.md](CHANGELOG.md) for more information on what has changed recently.
+
+---
+
+## Built by Golden Code
+
+This package is maintained by Mohamed Samy at [Golden Code](https://goldencodee.com/en?utm_source=github&utm_medium=readme&utm_campaign=directory-setup&utm_content=upload-file-chunk). We build Laravel back ends, APIs and integrations for businesses in Egypt and the Gulf.
+
+Need custom Laravel work at scale? [Talk to Golden Code](https://goldencodee.com/en/contact?utm_source=github&utm_medium=readme&utm_campaign=directory-setup&utm_content=upload-file-chunk).
 
 ---
 
